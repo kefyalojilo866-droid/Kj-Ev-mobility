@@ -783,21 +783,21 @@ export default function App() {
               <div className="flex gap-2 overflow-x-auto pb-1">
                 {['All', ...EV_CATEGORIES.slice(0, 6).map((c) => c.title)].map((catName) => (
                   <button
-                    key={catName}
+                                        key={catName}
                     type="button"
                     onClick={() => setSelectedCatalogFilter(catName)}
-                    className={`px-3 py-1.5 rounded-full text-[11px] font-bold whitespace-nowrap ${
-                      selectedCatalogFilter === catName
+                    className={
+                      'px-3 py-1.5 rounded-full text-[11px] font-bold whitespace-nowrap ' +
+                      (selectedCatalogFilter === catName
                         ? 'bg-[#0B192C] text-[#D4AF37]'
-                        : 'bg-white text-slate-600 border border-slate-200'
-                    }`}
+                        : 'bg-white text-slate-600 border border-slate-200')
+                    }
                   >
                     {catName}
                   </button>
                 ))}
               </div>
-
-              <div className="space-y-3">
+               <div className="space-y-3">
                 {filteredProducts.map((product) => (
                   <div
                     key={product.id}
