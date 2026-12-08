@@ -1,347 +1,162 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   Zap,
-  Wallet,
-  ShoppingBag,
-  Send,
-  Copy,
-  Check,
-  Home,
-  Users,
-  Package,
-  Receipt,
-  User,
-  Bike,
   Car,
-  Wrench,
-  Building2,
-  Cpu,
-  BatteryCharging,
-  CheckCircle2,
-  XCircle,
-  AlertCircle,
-  ExternalLink,
-  Search,
-  Plus,
-  Minus,
-  Trash2,
-  X,
-  Upload,
-  FileCheck,
+  Wallet,
+  Users,
+  User,
   ShieldCheck,
-  Lock,
-  ChevronRight,
+  TrendingUp,
+  ArrowUpRight,
+  ArrowDownLeft,
+  Copy,
+  CheckCircle2,
+  Clock,
+  XCircle,
   LogOut,
+  BatteryCharging,
+  Sparkles,
+  ChevronRight,
   Phone,
-  Mail,
-  Sparkles
+  Lock,
+  Building2,
 } from 'lucide-react';
 import { createClient } from '@supabase/supabase-js';
 
-type NavTab = 'home' | 'team' | 'packages' | 'records' | 'me';
-type PaymentMethodType = 'CBE' | 'Telebirr';
-type ReceiptStatus = 'Pending' | 'Approved' | 'Rejected';
+const supabaseUrl = import.meta.env.VITE_SUPABASE_URL || '';
+const supabaseAnonKey = import.meta.env.VITE_SUPABASE_ANON_KEY || '';
+const supabase =
+  supabaseUrl && supabaseAnonKey ? createClient(supabaseUrl, supabaseAnonKey) : null;
 
-interface PaymentRecord {
-  id: string;
-  referenceCode: string;
-  paymentMethod: PaymentMethodType;
-  amountEtb: number;
-  transactionRef: string;
-  purpose: string;
-  receiptPreviewUrl?: string;
-  status: ReceiptStatus;
-  submittedAt: string;
-  rejectionReason?: string;
-  creditedOnce?: boolean;
-}
-
-interface EVCategory {
-  id: string;
-  title: string;
-  subtitle: string;
-  iconName: string;
-  description: string;
-  highlights: string[];
-}
-
-interface EVProduct {
+interface EvPackage {
   id: string;
   name: string;
-  category: string;
+  category: 'Compact EV' | 'SUV Fleet' | 'Luxury EV' | 'Commercial';
   price: number;
-  stock: string;
-  specs: string;
-  description: string;
-}
-
-interface EVServicePackage {
-  id: string;
-  tier: string;
-  price: number;
+  dailyIncome: number;
   durationDays: number;
-  chargingCredits: string;
-  serviceDiscount: string;
-  perkTitle: string;
-  description: string;
+  rangeKm: string;
+  battery: string;
+  image: string;
 }
 
-interface ActivePackage {
+interface TransactionRecord {
   id: string;
-  tier: string;
-  price: number;
-  purchaseDate: string;
-  expirationDate: string;
-  status: 'Active' | 'Expired';
+  type: 'Deposit' | 'Withdraw' | 'Daily Yield';
+  amount: number;
+  method: string;
+  status: 'Approved' | 'Pending' | 'Rejected';
+  date: string;
 }
 
-interface CartItem {
-  product: EVProduct;
-  quantity: number;
-}
-
-const supabaseUrl = (import.meta as any).env?.VITE_SUPABASE_URL || '';
-const supabaseAnonKey = (import.meta as any).env?.VITE_SUPABASE_ANON_KEY || '';
-const isSupabaseConfigured = Boolean(supabaseUrl && supabaseAnonKey);
-const supabase = isSupabaseConfigured ? createClient(supabaseUrl, supabaseAnonKey) : null;
-
-const PAYMENT_ACCOUNTS: Record<
-  PaymentMethodType,
-  { bankName: string; accountNumber: string; accountName: string }
-> = {
-  CBE: {
-    bankName: 'Commercial Bank of Ethiopia (CBE)',
-    accountNumber: '1000492817364',
-    accountName: 'KJ EV Mobility PLC'
-  },
-  Telebirr: {
-    bankName: 'Ethio Telecom Telebirr',
-    accountNumber: '0911223344',
-    accountName: 'KJ EV Mobility'
-  }
-};
-
-const EV_CATEGORIES: EVCategory[] = [
+const EV_CATALOG: EvPackage[] = [
   {
-    id: 'cat-1',
-    title: 'Electric Scooters & Bikes',
-    subtitle: 'Urban commuter & delivery two-wheelers',
-    iconName: 'Bike',
-    description: 'Zero-emission electric scooters and commuter bikes built for Addis Ababa city routes.',
-    highlights: ['65–90 km real-world range', 'Removable lithium battery pack', 'Low daily operating cost']
-  },
-  {
-    id: 'cat-2',
-    title: 'Fast Charging Hubs',
-    subtitle: 'DC & AC EV charging stations',
-    iconName: 'Zap',
-    description: 'Reliable public and fleet charging stations with smart load balancing.',
-    highlights: ['Rapid top-up support', 'Surge & thermal protection', 'Fleet credit integration']
-  },
-  {
-    id: 'cat-3',
-    title: 'Passenger EVs & Taxis',
-    subtitle: 'Modern electric sedans & ride-hailing cars',
-    iconName: 'Car',
-    description: 'Quiet, economical electric vehicles suited for daily commuters and ride-hailing drivers.',
-    highlights: ['High torque & smooth drive', 'Reduced maintenance intervals', 'Regenerative braking']
-  },
-  {
-    id: 'cat-4',
-    title: 'Service & Diagnostics',
-    subtitle: 'EV maintenance, tires & BMS checks',
-    iconName: 'Wrench',
-    description: 'Trained EV technicians for battery health diagnostics, brake service, and routine care.',
-    highlights: ['Battery & inverter scan', 'Genuine replacement parts', 'Priority pass discounts']
-  },
-  {
-    id: 'cat-5',
-    title: 'Fleet & Commercial',
-    subtitle: 'Corporate & delivery EV solutions',
-    iconName: 'Building2',
-    description: 'Scalable electric mobility packages for logistics teams, hotels, and enterprises.',
-    highlights: ['Group rider discounts', 'Predictable ETB budgeting', 'Dedicated support']
-  },
-  {
-    id: 'cat-6',
-    title: 'Smart BMS & Controllers',
-    subtitle: 'Controllers, displays & power electronics',
-    iconName: 'Cpu',
-    description: 'High-efficiency motor controllers, digital dashboards, and battery management units.',
-    highlights: ['Over-current protection', 'Clear state-of-charge display', 'Tested compatibility']
-  },
-  {
-    id: 'cat-7',
-    title: 'Lithium Battery Packs',
-    subtitle: 'Long-cycle LiFePO4 & NMC packs',
-    iconName: 'BatteryCharging',
-    description: 'Durable high-density battery packs engineered for longevity and thermal stability.',
-    highlights: ['High cycle-life rating', 'Weather-sealed casing', 'Warranty-backed units']
-  },
-  {
-    id: 'cat-8',
-    title: 'Home & Wall Chargers',
-    subtitle: 'Safe overnight AC charging units',
-    iconName: 'PlugZap' as any,
-    description: 'Compact wallbox and portable chargers for home garages and office parking.',
-    highlights: ['Auto-stop when full', 'Easy wall mount setup', 'Weather-resistant build']
-  }
-];
-
-const EV_CATALOG_PRODUCTS: EVProduct[] = [
-  {
-    id: 'prod-1',
-    name: 'KJ Volt X1 Electric Commuter Scooter',
-    category: 'Electric Scooters & Bikes',
-    price: 145000,
-    stock: 'In Stock',
-    specs: '72V 32Ah • 75 km range • 60 km/h',
-    description: 'Agile city electric scooter with dual disc brakes and digital instrument cluster.'
-  },
-  {
-    id: 'prod-2',
-    name: '72V 40Ah Lithium Battery Pack',
-    category: 'Lithium Battery Packs',
-    price: 68000,
-    stock: 'In Stock',
-    specs: 'LiFePO4 • Smart BMS • 2000+ cycles',
-    description: 'High-cycle replacement or spare battery pack with built-in protection board.'
-  },
-  {
-    id: 'prod-3',
-    name: '7kW Smart EV Wallbox Charger',
-    category: 'Home & Wall Chargers',
-    price: 42000,
-    stock: 'Limited Stock',
-    specs: 'AC Type-2 • IP65 • Auto thermal cut-off',
-    description: 'Reliable home and commercial wall charger with LED status indicators.'
-  },
-  {
-    id: 'prod-4',
-    name: 'Sine-Wave 2000W EV Motor Controller',
-    category: 'Smart BMS & Controllers',
-    price: 16500,
-    stock: 'In Stock',
-    specs: '48V–72V • Silent drive • Regen assist',
-    description: 'Smooth acceleration controller with regenerative braking and fault diagnostics.'
-  }
-];
-const VIP_SERVICE_PLANS: EVServicePackage[] = [
-  {
-    id: 'plan-1',
-    tier: 'Rider Starter Pass',
+    id: 'ev-1',
+    name: 'BYD Seagull Urban',
+    category: 'Compact EV',
     price: 2500,
+    dailyIncome: 145,
     durationDays: 30,
-    chargingCredits: '120 kWh Hub Credit',
-    serviceDiscount: '10% Parts Off',
-    perkTitle: '120 kWh Hub Credit + 10% Parts Off',
-    description: 'Ideal for daily electric scooter and commuter riders using KJ charging hubs.'
+    rangeKm: '405 km',
+    battery: '38.8 kWh Blade',
+    image: 'https://images.unsplash.com/photo-1593941707882-a5bba14938c7?auto=format&fit=crop&w=800&q=80',
   },
   {
-    id: 'plan-2',
-    tier: 'Pro Fleet Pass',
-    price: 7500,
-    durationDays: 60,
-    chargingCredits: '400 kWh Hub Credit',
-    serviceDiscount: '15% Service & Parts',
-    perkTitle: '400 kWh Hub Credit + 15% Service',
-    description: 'Built for delivery riders and fleet operators needing priority bay access and savings.'
+    id: 'ev-2',
+    name: 'Toyota bZ4X Addis Edition',
+    category: 'SUV Fleet',
+    price: 6000,
+    dailyIncome: 370,
+    durationDays: 30,
+    rangeKm: '500 km',
+    battery: '71.4 kWh Li-Ion',
+    image: 'https://images.unsplash.com/photo-1617788138017-80ad40651399?auto=format&fit=crop&w=800&q=80',
   },
   {
-    id: 'plan-3',
-    tier: 'Enterprise EV Pass',
-    price: 18000,
-    durationDays: 90,
-    chargingCredits: '1,100 kWh Hub Credit',
-    serviceDiscount: '20% Full Care',
-    perkTitle: '1,100 kWh Hub Credit + 20% Full Care',
-    description: 'Comprehensive charging and diagnostic coverage for multi-vehicle EV operations.'
-  }
+    id: 'ev-3',
+    name: 'Volkswagen ID.4 Crozz',
+    category: 'SUV Fleet',
+    price: 12000,
+    dailyIncome: 780,
+    durationDays: 30,
+    rangeKm: '550 km',
+    battery: '84.8 kWh',
+    image: 'https://images.unsplash.com/photo-1560958089-b8a1929cea89?auto=format&fit=crop&w=800&q=80',
+  },
+  {
+    id: 'ev-4',
+    name: 'BYD Tang Flagship EV',
+    category: 'Luxury EV',
+    price: 25000,
+    dailyIncome: 1720,
+    durationDays: 30,
+    rangeKm: '635 km',
+    battery: '108.8 kWh Blade',
+    image: 'https://images.unsplash.com/photo-1619767886558-efdc259cde1a?auto=format&fit=crop&w=800&q=80',
+  },
+  {
+    id: 'ev-5',
+    name: 'Foton eAumark Cargo Van',
+    category: 'Commercial',
+    price: 45000,
+    dailyIncome: 3250,
+    durationDays: 30,
+    rangeKm: '420 km',
+    battery: '81.14 kWh CATL',
+    image: 'https://images.unsplash.com/photo-1519003722824-194d4455a60c?auto=format&fit=crop&w=800&q=80',
+  },
 ];
 
-function formatETB(amount: number): string {
-  return `ETB ${amount.toLocaleString('en-US', {
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2
-  })}`;
-}
-
-export default function App() {
-  const [isAuthenticated, setIsAuthenticated] = useState(true);
+const CATEGORIES = ['All', 'Compact EV', 'SUV Fleet', 'Luxury EV', 'Commercial'];
+    export default function App() {
+  const [isAuthenticated, setIsAuthenticated] = useState<boolean>(false);
   const [authMode, setAuthMode] = useState<'login' | 'register'>('login');
-  const [mobileInput, setMobileInput] = useState('0911002233');
-  const [passwordInput, setPasswordInput] = useState('');
-  const [confirmPasswordInput, setConfirmPasswordInput] = useState('');
-  const [inviteCodeInput, setInviteCodeInput] = useState('KJEV2026');
-  const [authError, setAuthError] = useState('');
-  const [authLoading, setAuthLoading] = useState(false);
+  const [phoneInput, setPhoneInput] = useState<string>('');
+  const [passwordInput, setPasswordInput] = useState<string>('');
+  const [inviteInput, setInviteInput] = useState<string>('');
 
-  const [userPhone, setUserPhone] = useState('+251 911 002 233');
-  const [userEmail, setUserEmail] = useState('rider@kjev.et');
-  const [userReferralCode] = useState('KJEV-ADD-88');
-
-  const [activeTab, setActiveTab] = useState<NavTab>('home');
-  const [storeCreditBalance, setStoreCreditBalance] = useState<number>(3500);
+  const [activeTab, setActiveTab] = useState<'home' | 'fleet' | 'wallet' | 'team' | 'profile'>('home');
+  const [selectedCatalogFilter, setSelectedCatalogFilter] = useState<string>('All');
+  const [balance, setBalance] = useState<number>(3450);
+  const [totalEarnings, setTotalEarnings] = useState<number>(1280);
+  const [activeFleetIds, setActiveFleetIds] = useState<string[]>(['ev-1']);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
 
-  const [selectedCategory, setSelectedCategory] = useState<EVCategory | null>(null);
-  const [selectedCatalogFilter, setSelectedCatalogFilter] = useState<string>('All');
-  const [searchQuery, setSearchQuery] = useState<string>('');
+  const [depositAmount, setDepositAmount] = useState<string>('2500');
+  const [depositMethod, setDepositMethod] = useState<'Telebirr' | 'CBE' | 'Awash Bank'>('Telebirr');
+  const [withdrawAmount, setWithdrawAmount] = useState<string>('');
+  const [walletActionTab, setWalletActionTab] = useState<'deposit' | 'withdraw'>('deposit');
 
-  const [cart, setCart] = useState<CartItem[]>([
-    { product: EV_CATALOG_PRODUCTS[3], quantity: 1 }
-  ]);
-  const [showCartDrawer, setShowCartDrawer] = useState(false);
-
-  const [showPaymentModal, setShowPaymentModal] = useState(false);
-  const [selectedMethod, setSelectedMethod] = useState<PaymentMethodType>('CBE');
-  const [paymentPurpose, setPaymentPurpose] = useState('Store Credit Top-Up');
-  const [depositAmount, setDepositAmount] = useState('1500');
-  const [transactionRefInput, setTransactionRefInput] = useState('');
-  const [receiptFilePreview, setReceiptFilePreview] = useState<string | null>(null);
-  const [paymentSubmitMessage, setPaymentSubmitMessage] = useState('');
-  const [currentRefCode, setCurrentRefCode] = useState('KJEV-90412');
-
-  const [isAdminMode, setIsAdminMode] = useState(false);
-  const [rejectingRecordId, setRejectingRecordId] = useState<string | null>(null);
-  const [rejectionReasonInput, setRejectionReasonInput] = useState('');
-
-  const [myPackages, setMyPackages] = useState<ActivePackage[]>([
+  const [transactions, setTransactions] = useState<TransactionRecord[]>([
     {
-      id: 'pkg-init-1',
-      tier: 'Rider Starter Pass — 120 kWh Hub Credit + 10% Parts Off',
-      price: 2500,
-      purchaseDate: '2026-11-15',
-      expirationDate: '2026-12-15',
-      status: 'Active'
-    }
-  ]);
-
-  const [paymentRecords, setPaymentRecords] = useState<PaymentRecord[]>([
-    {
-      id: 'rec-101',
-      referenceCode: 'KJEV-88210',
-      paymentMethod: 'CBE',
-      amountEtb: 3500,
-      transactionRef: 'FT2631184920',
-      purpose: 'Store Credit Top-Up',
+      id: 'TX-9021',
+      type: 'Deposit',
+      amount: 2500,
+      method: 'Telebirr',
       status: 'Approved',
-      submittedAt: '2026-11-14 09:20',
-      creditedOnce: true
+      date: '2026-12-06 14:20',
     },
     {
-      id: 'rec-102',
-      referenceCode: 'KJEV-88299',
-      paymentMethod: 'Telebirr',
-      amountEtb: 1500,
-      transactionRef: 'BKL7741902',
-      purpose: 'Store Credit Top-Up',
+      id: 'TX-9045',
+      type: 'Daily Yield',
+      amount: 145,
+      method: 'BYD Seagull Urban',
+      status: 'Approved',
+      date: '2026-12-07 09:00',
+    },
+    {
+      id: 'TX-9088',
+      type: 'Withdraw',
+      amount: 1200,
+      method: 'CBE Transfer',
       status: 'Pending',
-      submittedAt: '2026-12-07 18:45',
-      creditedOnce: false
-    }
+      date: '2026-12-08 08:15',
+    },
   ]);
+
+  const userPhone = phoneInput || '+251 911 24 8890';
+  const userReferralCode = 'KJEV8842';
 
   const showToast = (msg: string) => {
     setToastMessage(msg);
@@ -349,441 +164,329 @@ export default function App() {
 
   useEffect(() => {
     if (!toastMessage) return;
-    const timer = setTimeout(() => setToastMessage(null), 3200);
+    const timer = setTimeout(() => setToastMessage(null), 3000);
     return () => clearTimeout(timer);
   }, [toastMessage]);
 
-  const handleCopy = async (text: string, key: string, label: string) => {
-    try {
-      await navigator.clipboard.writeText(text);
-    } catch {
-      const textarea = document.createElement('textarea');
-      textarea.value = text;
-      document.body.appendChild(textarea);
-      textarea.select();
-      document.execCommand('copy');
-      document.body.removeChild(textarea);
+  const handleCopy = (text: string, key: string, label: string) => {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).catch(() => {});
     }
     setCopiedKey(key);
-    showToast(`${label} copied!`);
-    setTimeout(() => setCopiedKey(null), 1800);
+    showToast(label + ' copied: ' + text);
+    setTimeout(() => setCopiedKey(null), 2000);
   };
 
-  const handleAuthSubmit = (e: React.FormEvent) => {
+  const handleAuthSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    setAuthError('');
-    const cleanPhone = mobileInput.trim();
-    if (!cleanPhone || cleanPhone.length < 9) {
-      setAuthError('Please enter a valid mobile number (e.g. 0911223344).');
+    if (!phoneInput.trim() || !passwordInput.trim()) {
+      showToast('Please enter phone number and password');
       return;
     }
-    if (passwordInput.length < 6) {
-      setAuthError('Password must be at least 6 characters.');
-      return;
-    }
-    if (authMode === 'register' && passwordInput !== confirmPasswordInput) {
-      setAuthError('Passwords do not match.');
-      return;
-    }
-    setAuthLoading(true);
-    setTimeout(() => {
-      setUserPhone(cleanPhone.startsWith('+251') ? cleanPhone : `+251 ${cleanPhone}`);
-      setUserEmail(`${cleanPhone.replace(/\D/g, '')}@kjev.et`);
-      setIsAuthenticated(true);
-      setAuthLoading(false);
-      showToast(
-        authMode === 'register'
-          ? 'Account created! Welcome to KJ EV Mobility.'
-          : 'Logged in to KJ EV Mobility.'
-      );
-    }, 450);
-  };
-
-  const handleLogout = () => {
-    setIsAuthenticated(false);
-    setPasswordInput('');
-    setConfirmPasswordInput('');
-    showToast('Logged out safely.');
-  };
-
-  const openPaymentModal = (purpose: string, defaultAmount: string) => {
-    setPaymentPurpose(purpose);
-    setDepositAmount(defaultAmount);
-    setTransactionRefInput('');
-    setReceiptFilePreview(null);
-    setPaymentSubmitMessage('');
-    setCurrentRefCode(`KJEV-${Math.floor(10000 + Math.random() * 90000)}`);
-    setShowPaymentModal(true);
-  };
-
-  const handleReceiptFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    const reader = new FileReader();
-    reader.onload = () => {
-      if (typeof reader.result === 'string') {
-        setReceiptFilePreview(reader.result);
+    if (supabase) {
+      try {
+        const emailAlias = phoneInput.replace(/\D/g, '') + '@kjev.et';
+        if (authMode === 'register') {
+          await supabase.auth.signUp({ email: emailAlias, password: passwordInput });
+        } else {
+          await supabase.auth.signInWithPassword({ email: emailAlias, password: passwordInput });
+        }
+      } catch {
+        // Fallback to local session if Supabase credentials are still being configured
       }
-    };
-    reader.readAsDataURL(file);
+    }
+    setIsAuthenticated(true);
+    showToast(authMode === 'login' ? 'Welcome back to KJ EV Mobility!' : 'Account created successfully!');
   };
 
-  const handleSubmitPaymentReceipt = async (e: React.FormEvent) => {
-    e.preventDefault();
-    const numericAmount = Number(depositAmount);
-    if (!numericAmount || numericAmount < 50) {
-      setPaymentSubmitMessage('Please enter a valid amount of at least ETB 50.');
+  const handleLeaseEv = (item: EvPackage) => {
+    if (balance < item.price) {
+      showToast('Insufficient ETB balance. Please top up your wallet.');
+      setActiveTab('wallet');
+      setWalletActionTab('deposit');
       return;
     }
-    if (!transactionRefInput.trim()) {
-      setPaymentSubmitMessage('Please enter your CBE or Telebirr transaction ID.');
-      return;
-    }
+    setBalance((prev) => prev - item.price);
+    setActiveFleetIds((prev) => [...prev, item.id]);
+    setTransactions((prev) => [
+      {
+        id: 'TX-' + Math.floor(1000 + Math.random() * 9000),
+        type: 'Daily Yield',
+        amount: item.price,
+        method: 'Activated: ' + item.name,
+        status: 'Approved',
+        date: 'Just now',
+      },
+      ...prev,
+    ]);
+    showToast('Successfully activated ' + item.name + '!');
+  };
 
-    const newRecord: PaymentRecord = {
-      id: `rec-${Date.now()}`,
-      referenceCode: currentRefCode,
-      paymentMethod: selectedMethod,
-      amountEtb: numericAmount,
-      transactionRef: transactionRefInput.trim(),
-      purpose: paymentPurpose,
-      receiptPreviewUrl: receiptFilePreview || undefined,
+  const handleDepositSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    const amt = Number(depositAmount);
+    if (!amt || amt < 500) {
+      showToast('Minimum deposit is 500 ETB');
+      return;
+    }
+    const newTx: TransactionRecord = {
+      id: 'TX-' + Math.floor(1000 + Math.random() * 9000),
+      type: 'Deposit',
+      amount: amt,
+      method: depositMethod,
       status: 'Pending',
-      submittedAt: new Date().toISOString().replace('T', ' ').slice(0, 16),
-      creditedOnce: false
+      date: 'Just now',
     };
-
-    if (supabase) {
-      await supabase.from('ev_payment_receipts').insert({
-        reference_code: newRecord.referenceCode,
-        payment_method: newRecord.paymentMethod,
-        amount_etb: newRecord.amountEtb,
-        transaction_ref: newRecord.transactionRef,
-        purpose: newRecord.purpose,
-        status: newRecord.status
-      });
-    }
-
-    setPaymentRecords((prev) => [newRecord, ...prev]);
-    setShowPaymentModal(false);
-    setActiveTab('records');
-    showToast('Payment receipt submitted for verification.');
+    setTransactions((prev) => [newTx, ...prev]);
+    showToast('Deposit request of ' + amt.toLocaleString() + ' ETB submitted!');
   };
 
-  const handleAdminApproveReceipt = async (record: PaymentRecord) => {
-    if (record.creditedOnce || record.status === 'Approved') {
-      showToast('This receipt was already credited.');
+  const handleWithdrawSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    const amt = Number(withdrawAmount);
+    if (!amt || amt < 300) {
+      showToast('Minimum withdrawal is 300 ETB');
       return;
     }
-    if (supabase) {
-      await supabase.rpc('verify_ev_payment_receipt', {
-        p_receipt_id: record.id,
-        p_decision: 'Approved'
-      });
+    if (amt > balance) {
+      showToast('Amount exceeds available wallet balance');
+      return;
     }
-    setPaymentRecords((prev) =>
-      prev.map((item) =>
-        item.id === record.id
-          ? { ...item, status: 'Approved', creditedOnce: true }
-          : item
-      )
-    );
-    setStoreCreditBalance((prev) => prev + record.amountEtb);
-    showToast(`Approved ${formatETB(record.amountEtb)} and credited once.`);
+    setBalance((prev) => prev - amt);
+    const newTx: TransactionRecord = {
+      id: 'TX-' + Math.floor(1000 + Math.random() * 9000),
+      type: 'Withdraw',
+      amount: amt,
+      method: 'Telebirr / CBE',
+      status: 'Pending',
+      date: 'Just now',
+    };
+    setTransactions((prev) => [newTx, ...prev]);
+    setWithdrawAmount('');
+    showToast('Withdrawal of ' + amt.toLocaleString() + ' ETB queued for payout');
   };
 
-  const handleAdminRejectReceipt = async (recordId: string) => {
-    const reason = rejectionReasonInput.trim() || 'Transaction reference could not be verified.';
-    if (supabase) {
-      await supabase.rpc('verify_ev_payment_receipt', {
-        p_receipt_id: recordId,
-        p_decision: 'Rejected',
-        p_rejection_reason: reason
-      });
-    }
-    setPaymentRecords((prev) =>
-      prev.map((item) =>
-        item.id === recordId ? { ...item, status: 'Rejected', rejectionReason: reason } : item
-      )
-    );
-    setRejectingRecordId(null);
-    setRejectionReasonInput('');
-    showToast('Payment receipt marked as Rejected.');
-  };
-
-  const handlePurchasePlan = (plan: EVServicePackage) => {
-    if (storeCreditBalance >= plan.price) {
-      setStoreCreditBalance((prev) => prev - plan.price);
-      const today = new Date();
-      const exp = new Date(today);
-      exp.setDate(today.getDate() + plan.durationDays);
-      setMyPackages((prev) => [
-        {
-          id: `pkg-${Date.now()}`,
-          tier: `${plan.tier} — ${plan.perkTitle}`,
-          price: plan.price,
-          purchaseDate: today.toISOString().slice(0, 10),
-          expirationDate: exp.toISOString().slice(0, 10),
-          status: 'Active'
-        },
-        ...prev
-      ]);
-      showToast(`${plan.tier} EV Service Pass activated!`);
-      setActiveTab('packages');
-    } else {
-      openPaymentModal(`${plan.tier} EV Service Pass (${plan.durationDays} Days)`, String(plan.price));
-    }
-  };
-
-  const addToCart = (product: EVProduct) => {
-    setCart((prev) => {
-      const existing = prev.find((item) => item.product.id === product.id);
-      if (existing) {
-        return prev.map((item) =>
-          item.product.id === product.id ? { ...item, quantity: item.quantity + 1 } : item
-        );
-      }
-      return [...prev, { product, quantity: 1 }];
-    });
-    showToast(`Added ${product.name} to cart.`);
-  };
-
-  const updateCartQty = (productId: string, delta: number) => {
-    setCart((prev) =>
-      prev
-        .map((item) =>
-          item.product.id === productId
-            ? { ...item, quantity: Math.max(0, item.quantity + delta) }
-            : item
-        )
-        .filter((item) => item.quantity > 0)
-    );
-  };
-
-  const cartTotalEtb = useMemo(
-    () => cart.reduce((sum, item) => sum + item.product.price * item.quantity, 0),
-    [cart]
-  );
-
-  const filteredProducts = useMemo(() => {
-    return EV_CATALOG_PRODUCTS.filter((prod) => {
-      const matchesCat =
-        selectedCatalogFilter === 'All' || prod.category === selectedCatalogFilter;
-      const matchesSearch =
-        prod.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        prod.category.toLowerCase().includes(searchQuery.toLowerCase());
-      return matchesCat && matchesSearch;
-    });
-  }, [selectedCatalogFilter, searchQuery]);
-
-  const renderCategoryIcon = (iconName: string) => {
-    const props = { className: 'w-5 h-5 text-[#D4AF37]' };
-    switch (iconName) {
-      case 'Bike':
-        return <Bike {...props} />;
-      case 'Zap':
-        return <Zap {...props} />;
-      case 'Car':
-        return <Car {...props} />;
-      case 'Wrench':
-        return <Wrench {...props} />;
-      case 'Building2':
-        return <Building2 {...props} />;
-      case 'Cpu':
-        return <Cpu {...props} />;
-      default:
-        return <BatteryCharging {...props} />;
-    }
-  };
-
-  if (!isAuthenticated) {
+  const filteredCatalog =
+    selectedCatalogFilter === 'All'
+      ? EV_CATALOG
+      : EV_CATALOG.filter((ev) => ev.category === selectedCatalogFilter);
+      if (!isAuthenticated) {
     return (
-      <div className="min-h-screen bg-[#F5F7FA] text-[#0B192C] flex flex-col justify-center items-center px-5 py-10 font-sans">
-        <div className="w-full max-w-md">
-          <div className="text-center mb-7">
-            <div className="w-16 h-16 mx-auto mb-3 rounded-2xl bg-gradient-to-br from-[#0B192C] via-[#13294B] to-[#059669] flex items-center justify-center shadow-lg border border-[#D4AF37]/40">
-              <Zap className="w-8 h-8 text-[#D4AF37]" />
-            </div>
-            <h1 className="text-3xl font-extrabold tracking-tight text-[#0B192C]">
-              KJ EV MOBILITY
-            </h1>
-            <p className="text-sm text-slate-500 mt-1 font-medium">
-              Your Future, Your Electric Mobility.
-            </p>
+      <div className="min-h-screen bg-[#0B192C] text-white flex flex-col justify-between p-6 max-w-md mx-auto">
+        {toastMessage && (
+          <div className="fixed top-4 left-1/2 -translate-x-1/2 z-50 bg-[#D4AF37] text-[#0B192C] px-4 py-2 rounded-full text-xs font-extrabold shadow-lg">
+            {toastMessage}
+          </div>
+        )}
+
+        <div className="pt-8">
+          <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-white/10 border border-[#D4AF37]/40 text-[#D4AF37] text-xs font-bold mb-4">
+            <Zap className="w-3.5 h-3.5" />
+            <span>Ethiopia Green Fleet Network</span>
+          </div>
+          <h1 className="text-3xl font-black tracking-tight">
+            KJ EV <span className="text-[#D4AF37]">Mobility</span>
+          </h1>
+          <p className="text-slate-300 text-sm mt-2 leading-relaxed">
+            Clean electric vehicle leasing, smart charging hubs, and daily mobility returns across Addis Ababa.
+          </p>
+        </div>
+
+        <form
+          onSubmit={handleAuthSubmit}
+          className="bg-white text-slate-900 rounded-3xl p-6 shadow-2xl space-y-4 my-6"
+        >
+          <div className="flex bg-slate-100 p-1 rounded-xl">
+            <button
+              type="button"
+              onClick={() => setAuthMode('login')}
+              className={
+                'flex-1 py-2 rounded-lg text-xs font-extrabold transition ' +
+                (authMode === 'login' ? 'bg-[#0B192C] text-[#D4AF37]' : 'text-slate-600')
+              }
+            >
+              Sign In
+            </button>
+            <button
+              type="button"
+              onClick={() => setAuthMode('register')}
+              className={
+                'flex-1 py-2 rounded-lg text-xs font-extrabold transition ' +
+                (authMode === 'register' ? 'bg-[#0B192C] text-[#D4AF37]' : 'text-slate-600')
+              }
+            >
+              Create Account
+            </button>
           </div>
 
-          <div className="bg-white rounded-3xl shadow-xl border border-slate-100 p-6">
-            <div className="grid grid-cols-2 bg-[#F1F5F9] p-1.5 rounded-2xl mb-6">
-              <button
-                type="button"
-                onClick={() => {
-                  setAuthMode('login');
-                  setAuthError('');
-                }}
-                className={`py-2.5 text-sm font-bold rounded-xl transition-all ${
-                  authMode === 'login'
-                    ? 'bg-white text-[#0B192C] shadow-sm'
-                    : 'text-slate-500 hover:text-[#0B192C]'
-                }`}
-              >
-                Login
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setAuthMode('register');
-                  setAuthError('');
-                }}
-                className={`py-2.5 text-sm font-bold rounded-xl transition-all ${
-                  authMode === 'register'
-                    ? 'bg-white text-[#0B192C] shadow-sm'
-                    : 'text-slate-500 hover:text-[#0B192C]'
-                }`}
-              >
-                Register
-              </button>
-            </div>
-
-            <form onSubmit={handleAuthSubmit} className="space-y-4">
-              <div>
-                <label className="block text-xs font-bold text-[#0B192C] mb-1.5">
-                  Mobile number
-                </label>
-                <input
-                  type="tel"
-                  placeholder="09xxxxxxxx"
-                  value={mobileInput}
-                  onChange={(e) => setMobileInput(e.target.value)}
-                  className="w-full px-4 py-3.5 rounded-2xl border border-slate-200 bg-slate-50/60 text-sm font-medium focus:outline-none focus:ring-2 focus:ring-[#D4AF37]"
-                />
-              </div>
-
-              <div>
-                <label className="block text-xs font-bold text-[#0B192C] mb-1.5">
-                  {authMode === 'register' ? 'Create password' : 'Password'}
-                </label>
-                <input
-                  type="password"
-                  placeholder="At least 6 characters"
-                  value={passwordInput}
-                  onChange={(e) => setPasswordInput(e.target.value)}
-                  className="w-full px-4 py-3.5 rounded-2xl border border-slate-200 bg-slate-50/60 text-sm font-medium focus:outline-none focus:ring-2 focus:ring-[#D4AF37]"
-                />
-              </div>
-
-              {authMode === 'register' && (
-                <>
-                  <div>
-                    <label className="block text-xs font-bold text-[#0B192C] mb-1.5">
-                      Confirm password
-                    </label>
-                    <input
-                      type="password"
-                      placeholder="Enter password again"
-                      value={confirmPasswordInput}
-                      onChange={(e) => setConfirmPasswordInput(e.target.value)}
-                      className="w-full px-4 py-3.5 rounded-2xl border border-slate-200 bg-slate-50/60 text-sm font-medium focus:outline-none focus:ring-2 focus:ring-[#D4AF37]"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-xs font-bold text-[#0B192C] mb-1.5">
-                      Fleet invitation code (optional)
-                    </label>
-                    <input
-                      type="text"
-                      value={inviteCodeInput}
-                      onChange={(e) => setInviteCodeInput(e.target.value)}
-                      className="w-full px-4 py-3.5 rounded-2xl border border-slate-200 bg-slate-50/60 text-sm font-semibold text-slate-700"
-                    />
-                  </div>
-                </>
-              )}
-
-              {authError && (
-                <div className="p-3 rounded-xl bg-red-50 border border-red-200 text-xs text-red-700 font-medium flex items-center gap-2">
-                  <AlertCircle className="w-4 h-4 shrink-0" />
-                  <span>{authError}</span>
-                </div>
-              )}
-
-              <button
-                type="submit"
-                disabled={authLoading}
-                className="w-full py-4 mt-2 rounded-2xl bg-gradient-to-r from-[#F59E0B] via-[#FBBF24] to-[#D97706] text-[#0B192C] font-extrabold text-sm tracking-wide shadow-md hover:brightness-105 transition"
-              >
-                {authLoading
-                  ? 'PLEASE WAIT...'
-                  : authMode === 'register'
-                  ? 'CREATE ACCOUNT'
-                  : 'LOGIN TO STOREFRONT'}
-              </button>
-            </form>
-
-            <div className="mt-4 pt-4 border-t border-slate-100 text-center">
-              <button
-                type="button"
-                onClick={() => {
-                  setIsAuthenticated(true);
-                  showToast('Entered KJ EV Mobility Storefront');
-                }}
-                className="text-xs font-bold text-[#059669] hover:underline"
-              >
-                Continue with Instant Store Demo →
-              </button>
+          <div>
+            <label className="block text-xs font-bold text-slate-600 mb-1">Phone Number (ET)</label>
+            <div className="flex items-center border border-slate-200 rounded-xl px-3 py-2.5 bg-slate-50">
+              <Phone className="w-4 h-4 text-slate-400 mr-2" />
+              <input
+                type="tel"
+                placeholder="+251 911 00 0000"
+                value={phoneInput}
+                onChange={(e) => setPhoneInput(e.target.value)}
+                className="bg-transparent text-sm w-full outline-none font-semibold"
+              />
             </div>
           </div>
+
+          <div>
+            <label className="block text-xs font-bold text-slate-600 mb-1">Password</label>
+            <div className="flex items-center border border-slate-200 rounded-xl px-3 py-2.5 bg-slate-50">
+              <Lock className="w-4 h-4 text-slate-400 mr-2" />
+              <input
+                type="password"
+                placeholder="••••••••"
+                value={passwordInput}
+                onChange={(e) => setPasswordInput(e.target.value)}
+                className="bg-transparent text-sm w-full outline-none font-semibold"
+              />
+            </div>
+          </div>
+
+          {authMode === 'register' && (
+            <div>
+              <label className="block text-xs font-bold text-slate-600 mb-1">Invitation Code (Optional)</label>
+              <input
+                type="text"
+                placeholder="e.g. KJEV8842"
+                value={inviteInput}
+                onChange={(e) => setInviteInput(e.target.value)}
+                className="w-full border border-slate-200 rounded-xl px-3 py-2.5 bg-slate-50 text-sm outline-none font-semibold"
+              />
+            </div>
+          )}
+
+          <button
+            type="submit"
+            className="w-full py-3.5 rounded-xl bg-[#0B192C] text-[#D4AF37] font-extrabold text-sm shadow-md active:scale-[0.99] transition"
+          >
+            {authMode === 'login' ? 'Access Dashboard' : 'Register & Claim Starter Bonus'}
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              setIsAuthenticated(true);
+              showToast('Entered Demo Mode');
+            }}
+            className="w-full py-2 text-xs font-bold text-slate-500 hover:text-[#0B192C]"
+          >
+            Continue with Instant Demo Account →
+          </button>
+        </form>
+
+        <div className="text-center text-[11px] text-slate-400 pb-2">
+          Powered by KJ EV Mobility Ethiopia • Telebirr & CBE Verified
         </div>
       </div>
     );
-  }
-
-  return (
-    <div className="min-h-screen bg-[#F4F6F9] text-[#0B192C] pb-24 font-sans">
+        }
+      return (
+    <div className="min-h-screen bg-slate-100 text-slate-900 pb-24 max-w-md mx-auto relative shadow-xl">
       {toastMessage && (
-        <div className="fixed top-4 left-1/2 -translate-x-1/2 z-50 w-[92%] max-w-md bg-[#0B192C] text-white px-4 py-3 rounded-2xl shadow-2xl border border-[#D4AF37]/50 flex items-center gap-2.5 text-xs font-semibold">
-          <CheckCircle2 className="w-4 h-4 text-[#10B981] shrink-0" />
-          <span>{toastMessage}</span>
+        <div className="fixed top-4 left-1/2 -translate-x-1/2 z-50 bg-[#0B192C] text-[#D4AF37] border border-[#D4AF37]/40 px-4 py-2 rounded-full text-xs font-extrabold shadow-xl">
+          {toastMessage}
         </div>
       )}
 
-      <header className="sticky top-0 z-30 bg-white/95 backdrop-blur border-b border-slate-200/80 px-4 py-3">
-        <div className="max-w-md mx-auto flex items-center justify-between">
+      {/* Top Header */}
+      <header className="bg-[#0B192C] text-white px-5 pt-6 pb-8 rounded-b-3xl shadow-lg">
+        <div className="flex items-center justify-between mb-5">
           <div className="flex items-center gap-2.5">
-            <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-[#0B192C] to-[#059669] flex items-center justify-center shadow border border-[#D4AF37]/50">
-              <Zap className="w-5 h-5 text-[#D4AF37]" />
+            <div className="w-10 h-10 rounded-2xl bg-[#D4AF37] text-[#0B192C] flex items-center justify-center font-black">
+              <Zap className="w-5 h-5" />
             </div>
             <div>
-              <h1 className="text-base font-extrabold tracking-tight text-[#0B192C] leading-none">
-                KJ EV MOBILITY
-              </h1>
-              <span className="text-[11px] font-semibold text-[#059669]">
-                Ethiopia EV Store & Charging Hub
-              </span>
+              <h1 className="text-base font-black tracking-tight">KJ EV Mobility</h1>
+              <p className="text-[11px] text-slate-300">{userPhone}</p>
+            </div>
+          </div>
+          <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-emerald-500/20 text-emerald-300 text-[11px] font-bold">
+            <ShieldCheck className="w-3.5 h-3.5" />
+            Verified Fleet
+          </span>
+        </div>
+
+        {/* Balance Card */}
+        <div className="bg-gradient-to-br from-[#13294B] to-[#091322] border border-[#D4AF37]/30 rounded-2xl p-4">
+          <div className="flex items-center justify-between">
+            <div>
+              <p className="text-[11px] uppercase tracking-wider text-slate-300 font-bold">Available Balance</p>
+              <p className="text-2xl font-black text-[#D4AF37] mt-0.5">
+                {balance.toLocaleString()} <span className="text-xs font-bold text-white">ETB</span>
+              </p>
+            </div>
+            <div className="text-right">
+              <p className="text-[11px] text-slate-300 font-bold">Total Yield</p>
+              <p className="text-sm font-extrabold text-emerald-400">+{totalEarnings.toLocaleString()} ETB</p>
             </div>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="grid grid-cols-2 gap-2.5 mt-4">
             <button
               type="button"
-              onClick={() => setIsAdminMode(!isAdminMode)}
-              className={`px-2.5 py-1.5 roun                </span>
+              onClick={() => {
+                setActiveTab('wallet');
+                setWalletActionTab('deposit');
+              }}
+              className="py-2 rounded-xl bg-[#D4AF37] text-[#0B192C] text-xs font-extrabold flex items-center justify-center gap-1.5"
+            >
+              <ArrowDownLeft className="w-4 h-4" />
+              Deposit ETB
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setActiveTab('wallet');
+                setWalletActionTab('withdraw');
+              }}
+              className="py-2 rounded-xl bg-white/10 text-white text-xs font-extrabold flex items-center justify-center gap-1.5 border border-white/15"
+            >
+              <ArrowUpRight className="w-4 h-4" />
+              Withdraw
+            </button>
+          </div>
+        </div>
+      </header>
+
+      {/* Main Tab Views */}
+      <main className="px-4 pt-5 space-y-5">
+        {activeTab === 'home' && (
+          <>
+            {/* Quick Stats */}
+            <div className="grid grid-cols-3 gap-2.5">
+              <div className="bg-white p-3 rounded-2xl border border-slate-200/80 shadow-sm">
+                <BatteryCharging className="w-4 h-4 text-emerald-600 mb-1" />
+                <p className="text-[11px] text-slate-500 font-semibold">Active EVs</p>
+                <p className="text-sm font-black text-slate-900">{activeFleetIds.length} Units</p>
+              </div>
+              <div className="bg-white p-3 rounded-2xl border border-slate-200/80 shadow-sm">
+                <TrendingUp className="w-4 h-4 text-[#D4AF37] mb-1" />
+                <p className="text-[11px] text-slate-500 font-semibold">Daily Rate</p>
+                <p className="text-sm font-black text-slate-900">5.8% – 7.2%</p>
+              </div>
+              <div className="bg-white p-3 rounded-2xl border border-slate-200/80 shadow-sm">
+                <Sparkles className="w-4 h-4 text-sky-600 mb-1" />
+                <p className="text-[11px] text-slate-500 font-semibold">Hub Status</p>
+                <p className="text-sm font-black text-emerald-600">Online</p>
+              </div>
+            </div>
+
+            {/* Catalog Filter Bar */}
+            <div>
+              <div className="flex items-center justify-between mb-2.5">
+                <h2 className="text-sm font-black text-[#0B192C]">EV Fleet Leasing Catalog</h2>
+                <span className="text-[11px] font-bold text-slate-500">{filteredCatalog.length} models</span>
               </div>
 
-              <div className="relative">
-                <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
-                <input
-                  type="text"
-                  placeholder="Search scooters, batteries, chargers..."
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                  className="w-full pl-10 pr-4 py-2.5 rounded-2xl bg-white border border-slate-200 text-xs font-medium"
-                />
-              </div>
-
-              <div className="flex gap-2 overflow-x-auto pb-1">
-                {['All', ...EV_CATEGORIES.slice(0, 6).map((c) => c.title)].map((catName) => (
+              <div className="flex gap-2 overflow-x-auto pb-2 no-scrollbar">
+                {CATEGORIES.map((catName) => (
                   <button
-                                        key={catName}
+                    key={catName}
                     type="button"
                     onClick={() => setSelectedCatalogFilter(catName)}
                     className={
@@ -797,389 +500,335 @@ export default function App() {
                   </button>
                 ))}
               </div>
-               <div className="space-y-3">
-                {filteredProducts.map((product) => (
-                  <div
-                    key={product.id}
-                    className="bg-white rounded-3xl p-4 shadow-sm border border-slate-200/80 space-y-2.5"
-                  >
-                    <div className="flex items-start justify-between gap-2">
-                      <div>
-                        <span className="text-[10px] font-extrabold uppercase tracking-wider text-[#059669]">
-                          {product.category}
-                        </span>
-                        <h3 className="text-sm font-extrabold text-[#0B192C]">
-                          {product.name}
-                        </h3>
-                        <p className="text-[11px] text-slate-500 mt-0.5">{product.specs}</p>
-                      </div>
-                      <span className="px-2.5 py-1 rounded-full bg-emerald-50 text-[#059669] text-[10px] font-bold whitespace-nowrap">
-                        {product.stock}
-                      </span>
-                    </div>
-                    <p className="text-xs text-slate-600">{product.description}</p>
-                    <div className="pt-2 border-t border-slate-100 flex items-center justify-between">
-                      <div>
-                        <span className="text-[10px] text-slate-400 block">Store Price</span>
-                        <span className="text-sm font-black text-[#0B192C]">
-                          {formatETB(product.price)}
-                        </span>
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() => addToCart(product)}
-                        className="px-4 py-2 rounded-xl bg-[#0B192C] text-[#D4AF37] text-xs font-extrabold"
-                      >
-                        + Add to Cart
-                      </button>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </section>
+            </div>
 
-            <section className="space-y-3 pt-1">
-              <div className="flex items-center justify-between">
-                <h2 className="text-lg font-black text-[#0B192C]">
-                  EV Service & Charging Plans
-                </h2>
-                <button
-                  type="button"
-                  onClick={() => setActiveTab('packages')}
-                  className="text-xs font-extrabold text-[#D97706] hover:underline"
+            {/* EV Cards */}
+            <div className="space-y-3.5">
+              {filteredCatalog.map((ev) => (
+                <div
+                  key={ev.id}
+                  className="bg-white rounded-2xl overflow-hidden border border-slate-200/90 shadow-sm"
                 >
-                  My packages &gt;
-                </button>
-              </div>
+                  <div className="relative h-36 bg-slate-200">
+                    <img src={ev.image} alt={ev.name} className="w-full h-full object-cover" />
+                    <span className="absolute top-2.5 left-2.5 px-2.5 py-1 rounded-full bg-[#0B192C]/90 text-[#D4AF37] text-[10px] font-extrabold">
+                      {ev.category}
+                    </span>
+                    <span className="absolute bottom-2.5 right-2.5 px-2.5 py-1 rounded-full bg-white/95 text-slate-900 text-[10px] font-extrabold">
+                      {ev.rangeKm} • {ev.battery}
+                    </span>
+                  </div>
 
-              <div className="space-y-3.5">
-                {VIP_SERVICE_PLANS.map((plan) => (
-                  <div
-                    key={plan.id}
-                    className="bg-white rounded-3xl p-5 shadow-sm border border-slate-200/90 space-y-4"
-                  >
+                  <div className="p-4">
                     <div className="flex items-start justify-between">
                       <div>
-                        <h3 className="text-base font-black text-[#0B192C]">{plan.tier}</h3>
-                        <p className="text-lg font-black text-[#1D4ED8] mt-0.5">
-                          {formatETB(plan.price)}
+                        <h3 className="text-sm font-black text-slate-900">{ev.name}</h3>
+                        <p className="text-[11px] text-slate-500 mt-0.5">
+                          Contract Cycle: {ev.durationDays} Days
                         </p>
                       </div>
-                      <div className="px-3.5 py-1.5 rounded-2xl bg-[#0B192C] text-center">
-                        <span className="block text-[9px] font-bold tracking-wider text-slate-300 uppercase">
-                          DURATION
-                        </span>
-                        <span className="text-xs font-extrabold text-[#FBBF24]">
-                          {plan.durationDays} Days
-                        </span>
+                      <div className="text-right">
+                        <p className="text-xs font-black text-[#0B192C]">
+                          {ev.price.toLocaleString()} ETB
+                        </p>
+                        <p className="text-[11px] font-extrabold text-emerald-600">
+                          +{ev.dailyIncome} ETB / day
+                        </p>
                       </div>
                     </div>
-
-                    <div className="grid grid-cols-2 bg-slate-50 rounded-2xl p-3 border border-slate-100 divide-x divide-slate-200 text-center">
-                      <div className="px-2">
-                        <span className="block text-[11px] font-medium text-slate-500">
-                          Charging Bundle
-                        </span>
-                        <span className="text-xs font-extrabold text-[#059669] mt-0.5 block">
-                          {plan.chargingCredits}
-                        </span>
-                      </div>
-                      <div className="px-2">
-                        <span className="block text-[11px] font-medium text-slate-500">
-                          Store Perk
-                        </span>
-                        <span className="text-xs font-extrabold text-[#0B192C] mt-0.5 block">
-                          {plan.serviceDiscount}
-                        </span>
-                      </div>
-                    </div>
-
-                    <p className="text-xs text-slate-600">{plan.description}</p>
 
                     <button
                       type="button"
-                      onClick={() => handlePurchasePlan(plan)}
-                      className="w-full py-3.5 rounded-2xl bg-gradient-to-r from-[#FBBF24] to-[#F59E0B] text-[#0B192C] font-extrabold text-sm shadow-sm"
+                      onClick={() => handleLeaseEv(ev)}
+                      className="mt-3.5 w-full py-2.5 rounded-xl bg-[#0B192C] text-[#D4AF37] text-xs font-extrabold flex items-center justify-center gap-1.5 active:scale-[0.99] transition"
                     >
-                      Purchase Pass
+                      <Car className="w-4 h-4" />
+                      Activate EV Lease
                     </button>
                   </div>
-                ))}
-              </div>
-            </section>
-
-            <section className="space-y-3 pt-1">
-              <div className="bg-white rounded-3xl p-5 shadow-sm border border-slate-200 space-y-3">
-                <div className="flex items-center gap-2.5">
-                  <div className="w-10 h-10 rounded-2xl bg-[#0B192C] flex items-center justify-center text-[#D4AF37]">
-                    <Send className="w-5 h-5" />
-                  </div>
-                  <div>
-                    <h3 className="text-sm font-extrabold text-[#0B192C]">
-                      Customer Support (@Kvpn247)
-                    </h3>
-                    <p className="text-[11px] text-slate-500">Official Telegram Support Desk</p>
-                  </div>
                 </div>
-                <a
-                  href="https://t.me/Kvpn247"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="w-full py-3 rounded-2xl bg-[#0B192C] text-[#D4AF37] font-extrabold text-xs flex items-center justify-center gap-2"
-                >
-                  <span>Contact Customer Support</span>
-                  <ExternalLink className="w-3.5 h-3.5" />
-                </a>
-              </div>
-
-              <div className="bg-gradient-to-br from-[#0B192C] to-[#064E3B] rounded-3xl p-5 text-white shadow-md border border-[#D4AF37]/40 space-y-3">
-                <h3 className="text-sm font-extrabold text-[#FBBF24]">
-                  Official KJ EV Mobility Community
-                </h3>
-                <p className="text-xs text-slate-200 leading-relaxed">
-                  Join our official Telegram group for announcements, platform updates, and EV discussions.
-                </p>
-                <a
-                  href="https://t.me/+65O7Nnj3YyBlN2I8"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="w-full py-3 rounded-2xl bg-gradient-to-r from-[#FBBF24] to-[#F59E0B] text-[#0B192C] font-extrabold text-xs flex items-center justify-center gap-2"
-                >
-                  <Send className="w-3.5 h-3.5" />
-                  <span>Join Our Telegram Group</span>
-                </a>
-              </div>
-            </section>
+              ))}
+            </div>
           </>
+        )}
+
+        {activeTab === 'fleet' && (
+          <div className="space-y-3">
+            <h2 className="text-sm font-black text-[#0B192C]">My Active Electric Fleet</h2>
+            {activeFleetIds.length === 0 ? (
+              <div className="bg-white rounded-2xl p-6 text-center border border-slate-200">
+                <p className="text-xs text-slate-500">No active vehicles yet.</p>
+              </div>
+            ) : (
+              activeFleetIds.map((id, index) => {
+                const ev = EV_CATALOG.find((item) => item.id === id) || EV_CATALOG[0];
+                return (
+                  <div
+                    key={id + '-' + index}
+                    className="bg-white rounded-2xl p-4 border border-slate-200 shadow-sm flex items-center justify-between"
+                  >
+                    <div>
+                      <span className="inline-block px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[10px] font-extrabold mb-1">
+                        Charging & Earning
+                      </span>
+                      <h3 className="text-sm font-black text-slate-900">{ev.name}</h3>
+                      <p className="text-xs text-slate-500">Daily Yield: +{ev.dailyIncome} ETB</p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setBalance((prev) => prev + ev.dailyIncome);
+                        setTotalEarnings((prev) => prev + ev.dailyIncome);
+                        showToast('Collected +' + ev.dailyIncome + ' ETB yield!');
+                      }}
+                      className="px-3 py-2 rounded-xl bg-[#D4AF37] text-[#0B192C] text-xs font-extrabold"
+                    >
+                      Claim Yield
+                    </button>
+                  </div>
+                );
+              })
+            )}
+          </div>
+        )}
+                      {activeTab === 'wallet' && (
+          <div className="space-y-4">
+            <div className="bg-white p-1 rounded-xl border border-slate-200 flex">
+              <button
+                type="button"
+                onClick={() => setWalletActionTab('deposit')}
+                className={
+                  'flex-1 py-2 rounded-lg text-xs font-extrabold ' +
+                  (walletActionTab === 'deposit' ? 'bg-[#0B192C] text-[#D4AF37]' : 'text-slate-600')
+                }
+              >
+                Deposit Funds
+              </button>
+              <button
+                type="button"
+                onClick={() => setWalletActionTab('withdraw')}
+                className={
+                  'flex-1 py-2 rounded-lg text-xs font-extrabold ' +
+                  (walletActionTab === 'withdraw' ? 'bg-[#0B192C] text-[#D4AF37]' : 'text-slate-600')
+                }
+              >
+                Withdraw Funds
+              </button>
+            </div>
+
+            {walletActionTab === 'deposit' ? (
+              <form
+                onSubmit={handleDepositSubmit}
+                className="bg-white rounded-2xl p-4 border border-slate-200 space-y-3"
+              >
+                <h3 className="text-sm font-black text-[#0B192C]">Top Up Wallet (ETB)</h3>
+                <div className="grid grid-cols-3 gap-2">
+                  {(['Telebirr', 'CBE', 'Awash Bank'] as const).map((method) => (
+                    <button
+                      key={method}
+                      type="button"
+                      onClick={() => setDepositMethod(method)}
+                      className={
+                        'py-2 px-2 rounded-xl text-[11px] font-extrabold border ' +
+                        (depositMethod === method
+                          ? 'bg-[#0B192C] text-[#D4AF37] border-[#0B192C]'
+                          : 'bg-slate-50 text-slate-700 border-slate-200')
+                      }
+                    >
+                      {method}
+                    </button>
+                  ))}
+                </div>
+
+                <div>
+                  <label className="block text-xs font-bold text-slate-600 mb-1">Amount (ETB)</label>
+                  <input
+                    type="number"
+                    value={depositAmount}
+                    onChange={(e) => setDepositAmount(e.target.value)}
+                    className="w-full border border-slate-200 rounded-xl px-3 py-2.5 text-sm font-extrabold"
+                  />
+                </div>
+
+                <button
+                  type="submit"
+                  className="w-full py-3 rounded-xl bg-[#0B192C] text-[#D4AF37] text-xs font-extrabold"
+                >
+                  Confirm {depositMethod} Deposit
+                </button>
+              </form>
+            ) : (
+              <form
+                onSubmit={handleWithdrawSubmit}
+                className="bg-white rounded-2xl p-4 border border-slate-200 space-y-3"
+              >
+                <h3 className="text-sm font-black text-[#0B192C]">Withdraw Earnings</h3>
+                <div>
+                  <label className="block text-xs font-bold text-slate-600 mb-1">
+                    Amount to Withdraw (Min 300 ETB)
+                  </label>
+                  <input
+                    type="number"
+                    placeholder="Enter ETB amount"
+                    value={withdrawAmount}
+                    onChange={(e) => setWithdrawAmount(e.target.value)}
+                    className="w-full border border-slate-200 rounded-xl px-3 py-2.5 text-sm font-extrabold"
+                  />
+                </div>
+                <button
+                  type="submit"
+                  className="w-full py-3 rounded-xl bg-[#D4AF37] text-[#0B192C] text-xs font-extrabold"
+                >
+                  Submit Withdrawal Request
+                </button>
+              </form>
+            )}
+
+            {/* Transaction History */}
+            <div className="space-y-2.5">
+              <h3 className="text-sm font-black text-[#0B192C]">Recent Transactions</h3>
+              {transactions.map((rec) => (
+                <div
+                  key={rec.id}
+                  className="bg-white rounded-2xl p-3.5 border border-slate-200 flex items-center justify-between"
+                >
+                  <div>
+                    <p className="text-xs font-black text-slate-900">
+                      {rec.type} • {rec.amount.toLocaleString()} ETB
+                    </p>
+                    <p className="text-[11px] text-slate-500">
+                      {rec.method} • {rec.date}
+                    </p>
+                  </div>
+                  <span
+                    className={
+                      'px-2.5 py-1 rounded-full text-[11px] font-extrabold ' +
+                      (rec.status === 'Approved'
+                        ? 'bg-emerald-100 text-[#059669]'
+                        : rec.status === 'Pending'
+                        ? 'bg-amber-100 text-amber-800'
+                        : 'bg-rose-100 text-rose-700')
+                    }
+                  >
+                    {rec.status}
+                  </span>
+                </div>
+              ))}
+            </div>
+          </div>
         )}
 
         {activeTab === 'team' && (
           <div className="space-y-4">
-            <div className="rounded-3xl bg-gradient-to-r from-[#0B192C] to-[#13294B] p-5 text-white shadow-lg border border-[#D4AF37]/40 grid grid-cols-2 divide-x divide-slate-700">
-              <div className="pr-4">
-                <span className="text-xs font-bold text-slate-300">Fleet Group Members</span>
-                <p className="text-2xl font-black text-[#FBBF24] mt-1">3 / 10</p>
-                <span className="text-[11px] text-slate-400">Active EV Riders</span>
-              </div>
-              <div className="pl-4">
-                <span className="text-xs font-bold text-slate-300">Loyalty Discount</span>
-                <p className="text-2xl font-black text-[#10B981] mt-1">10% OFF</p>
-                <span className="text-[11px] text-slate-400">On Spare Parts</span>
-              </div>
-            </div>
-
-            <div className="rounded-3xl bg-[#0B192C] p-5 text-white shadow-lg space-y-4">
-              <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-xl bg-gradient-to-r from-[#FBBF24] to-[#F59E0B] text-[#0B192C] text-xs font-extrabold">
-                <Sparkles className="w-3.5 h-3.5" />
-                <span>Share Fleet Loyalty Code</span>
-              </div>
-              <div className="grid grid-cols-2 gap-3">
-                <div className="p-3 rounded-2xl border border-dashed border-slate-600 bg-slate-900/60 text-center space-y-2">
-                  <span className="block text-[11px] text-slate-400">Group Code</span>
-                  <span className="block text-sm font-black text-[#FBBF24]">
-                    {userReferralCode}
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => handleCopy(userReferralCode, 'ref-code', 'Group Code')}
-                    className="w-full py-2 rounded-xl bg-[#FBBF24] text-[#0B192C] text-xs font-extrabold flex items-center justify-center gap-1"
-                  >
-                    <Copy className="w-3 h-3" />
-                    <span>Copy</span>
-                  </button>
-                </div>
-                <div className="p-3 rounded-2xl border border-slate-700 bg-slate-900/60 text-center space-y-2">
-                  <span className="block text-[11px] text-slate-400">Store Invite Link</span>
-                  <span className="block text-xs font-semibold text-slate-200 truncate px-1">
-                    kjev.et/join/{userReferralCode}
-                  </span>
-                  <button
-                    type="button"
-                                          onClick={() => showToast('Group Code: ' + userReferralCode)}
-                                          
-                    className="w-full py-2 rounded-xl bg-[#FBBF24] text-[#0B192C] text-xs font-extrabold flex items-center justify-center gap-1"
-                  >
-                    <Copy className="w-3 h-3" />
-                    <span>Copy</span>
-                  </button>
-                </div>
-              </div>
-            </div>
-          </div>
-        )}
-
-        {activeTab === 'packages' && (
-          <div className="space-y-4">
-            <div className="rounded-3xl bg-gradient-to-r from-[#0B192C] to-[#13294B] p-5 text-white shadow-lg">
-              <h2 className="text-lg font-extrabold">My EV Packages</h2>
-              <p className="text-xs text-slate-300 mt-1">
-                Active charging passes and validity dates.
+            <div className="bg-[#0B192C] text-white rounded-2xl p-5 space-y-3">
+              <span className="inline-block px-2.5 py-1 rounded-full bg-[#D4AF37]/20 text-[#D4AF37] text-[11px] font-extrabold">
+                Partner Referral Program
+              </span>
+              <h2 className="text-lg font-black">Invite Partners & Earn 10% Fleet Bonus</h2>
+              <p className="text-xs text-slate-300 leading-relaxed">
+                Share your official KJ EV Mobility partner code with friends in Ethiopia and earn instant commissions.
               </p>
-            </div>
-            <div className="space-y-3">
-              {myPackages.map((pkg) => (
-                <div
-                  key={pkg.id}
-                  className="bg-white rounded-3xl p-4 shadow-sm border border-slate-200 space-y-2"
-                >
-                  <div className="flex items-center justify-between">
-                    <span className="px-2.5 py-1 rounded-full bg-emerald-50 text-[#059669] text-[11px] font-extrabold">
-                      {pkg.status}
-                    </span>
-                    <span className="text-xs font-black text-[#0B192C]">
-                      {formatETB(pkg.price)}
-                    </span>
-                  </div>
-                  <h3 className="text-sm font-extrabold text-[#0B192C]">{pkg.tier}</h3>
-                  <div className="grid grid-cols-2 text-[11px] text-slate-500 pt-1 border-t border-slate-100">
-                    <span>Purchased: {pkg.purchaseDate}</span>
-                    <span className="text-right">Expires: {pkg.expirationDate}</span>
-                  </div>
-                </div>
-              ))}
-            </div>
-          </div>
-        )}
 
-        {activeTab === 'records' && (
-          <div className="space-y-4">
-            <div className="flex items-center justify-between">
-              <div>
-                <h2 className="text-lg font-black text-[#0B192C]">Payment Records</h2>
-                <p className="text-xs text-slate-500">CBE & Telebirr receipts and status</p>
+              <div className="bg-white/10 rounded-xl p-3 flex items-center justify-between">
+                <div>
+                  <p className="text-[10px] text-slate-300 uppercase">Your Partner Code</p>
+                  <p className="text-base font-black text-[#D4AF37]">{userReferralCode}</p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => handleCopy(userReferralCode, 'code', 'Partner Code')}
+                  className="px-3 py-1.5 rounded-lg bg-white text-[#0B192C] text-xs font-extrabold flex items-center gap-1"
+                >
+                  {copiedKey === 'code' ? <CheckCircle2 className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
+                  Copy
+                </button>
               </div>
+
               <button
                 type="button"
-                onClick={() => openPaymentModal('Store Credit Top-Up', '1500')}
-                className="px-3.5 py-2 rounded-xl bg-[#059669] text-white text-xs font-extrabold shadow"
+                onClick={() => showToast('Group Code: ' + userReferralCode)}
+                className="w-full py-2.5 rounded-xl bg-[#FBBF24] text-[#0B192C] text-xs font-extrabold flex items-center justify-center gap-1"
               >
-                + New Deposit
+                Share Partner Group Code
               </button>
-            </div>
-
-            {isAdminMode && (
-              <div className="p-4 rounded-2xl bg-amber-50 border border-amber-300 text-xs font-bold text-[#0B192C]">
-                Admin Payment Verification Active — Approving credits the wallet once.
-              </div>
-            )}
-
-            <div className="space-y-3">
-              {paymentRecords.map((rec) => (
-                <div
-                  key={rec.id}
-                  className="bg-white rounded-3xl p-4 shadow-sm border border-slate-200 space-y-2.5"
-                >
-                  <div className="flex items-center justify-between">
-                    <span className="text-xs font-extrabold text-[#0B192C]">
-                      {rec.referenceCode}
-                    </span>
-                                                                <span
-                        className={
-                          'px-2.5 py-1 rounded-full text-[11px] font-extrabold ' +
-                          (rec.status === 'Approved'
-                            ? 'bg-emerald-100 text-[#059669]'
-                            : rec.status === 'Pending'
-                            ? 'bg-amber-100 text-amber-800'
-                            : 'bg-rose-100 text-rose-700')
-                        }
-                      >
-                      
-                      
-                      {rec.status}
-                    </span>
-                  </div>
-
-                  <div className="flex items-baseline justify-between">
-                    <div>
-                      <p className="text-xs font-bold text-slate-700">
-                        {rec.paymentMethod} • {rec.purpose}
-                      </p>
-                      <p className="text-[11px] text-slate-500">
-                        Ref ID: <span className="font-mono font-bold">{rec.transactionRef}</span>
-                      </p>
-                    </div>
-                    <span className="text-sm font-black text-[#0B192C]">
-                      {formatETB(rec.amountEtb)}
-                    </span>
-                  </div>
-
-                  {rec.receiptPreviewUrl && (
-                    <img
-                      src={rec.receiptPreviewUrl}
-                      alt="Uploaded payment receipt"
-                      className="w-full h-32 object-cover rounded-2xl border border-slate-200"
-                    />
-                  )}
-
-                  {rec.status === 'Rejected' && rec.rejectionReason && (
-                    <div className="p-2.5 rounded-xl bg-red-50 text-[11px] text-red-700 font-medium">
-                      Reason: {rec.rejectionReason}
-                    </div>
-                  )}
-
-                  {isAdminMode && rec.status === 'Pending' && (
-                    <div className="pt-2 border-t border-slate-200 space-y-2">
-                      {rejectingRecordId === rec.id ? (
-                        <div className="space-y-2">
-                          <input
-                            type="text"
-                            placeholder="Enter rejection reason..."
-                            value={rejectionReasonInput}
-                            onChange={(e) => setRejectionReasonInput(e.target.value)}
-                            className="w-full px-3 py-2 rounded-xl border border-red-300 text-xs"
-                          />
-                          <div className="flex gap-2">
-                            <button
-                              type="button"
-                              onClick={() => handleAdminRejectReceipt(rec.id)}
-                              className="flex-1 py-2 rounded-xl bg-red-600 text-white text-xs font-extrabold"
-                            >
-                              Confirm Reject
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => setRejectingRecordId(null)}
-                              className="px-3 py-2 rounded-xl bg-slate-100 text-xs font-bold"
-                            >
-                              Cancel
-                            </button>
-                          </div>
-                        </div>
-                      ) : (
-                        <div className="grid grid-cols-2 gap-2">
-                          <button
-                            type="button"
-                            onClick={() => handleAdminApproveReceipt(rec)}
-                            className="py-2 rounded-xl bg-[#059669] text-white text-xs font-extrabold flex items-center justify-center gap-1"
-                          >
-                            <CheckCircle2 className="w-3.5 h-3.5" />
-                            <span>Approve & Credit</span>
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => setRejectingRecordId(rec.id)}
-                            className="py-2 rounded-xl bg-red-50 text-red-700 border border-red-200 text-xs font-extrabold flex items-center justify-center gap-1"
-                          >
-                            <XCircle className="w-3.5 h-3.5" />
-                            <span>Reject</span>
-                          </button>
-                        </div>
-                      )}
-                    </div>
-                  )}
-                </div>
-              ))}
             </div>
           </div>
         )}
 
-        {activeTab === 'me' && (
-          <div className="space-y-4">
-            <div className="rounded-3xl bg-gradient-to-br from-[#0B192C] to-[#064E3B] p-5 text-white shadow-lg flex items-center gap-4">
-              <div className="w-14 h-14 rounded-2xl bg-[#D4AF37] text-[#0B192C] flex items-center justify-center font-black text-xl">
-                KJ
+        {activeTab === 'profile' && (
+          <div className="space-y-3">
+            <div className="bg-white rounded-2xl p-4 border border-slate-200 flex items-center justify-between">
+              <div className="flex items-center gap-3">
+                <div className="w-11 h-11 rounded-full bg-[#0B192C] text-[#D4AF37] flex items-center justify-center font-black">
+                  KJ
+                </div>
+                <div>
+                  <p className="text-sm font-black text-slate-900">{userPhone}</p>
+                  <p className="text-xs text-slate-500">ID: {userReferralCode}</p>
+                </div>
               </div>
-              <div>
-  <h2 className="text-base font-extrabold">KJ EV Customer</h2>
-  <p className="text-xs text-slate-300">Customer Dashboard</p>
-</div>
+              <Building2 className="w-5 h-5 text-slate-400" />
+            </div>
+
+            <div className="bg-white rounded-2xl divide-y divide-slate-100 border border-slate-200">
+              <button
+                type="button"
+                onClick={() => showToast('Addis Ababa Bole EV Hub Support: @KJEVSupport')}
+                className="w-full p-4 flex items-center justify-between text-xs font-bold text-slate-700"
+              >
+                <span className="flex items-center gap-2">
+                  <Clock className="w-4 h-4 text-[#0B192C]" />
+                  24/7 Charging & Fleet Support
+                </span>
+                <ChevronRight className="w-4 h-4 text-slate-400" />
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setIsAuthenticated(false);
+                  showToast('Signed out safely');
+                }}
+                className="w-full p-4 flex items-center justify-between text-xs font-extrabold text-rose-600"
+              >
+                <span className="flex items-center gap-2">
+                  <LogOut className="w-4 h-4" />
+                  Sign Out
+                </span>
+                <XCircle className="w-4 h-4" />
+              </button>
+            </div>
+          </div>
+        )}
+      </main>
+
+      {/* Bottom Navigation Bar */}
+      <nav className="fixed bottom-0 left-1/2 -translate-x-1/2 w-full max-w-md bg-white border-t border-slate-200 px-3 py-2 flex justify-around items-center z-40">
+        {[
+          { id: 'home', label: 'Market', icon: Zap },
+          { id: 'fleet', label: 'My EVs', icon: Car },
+          { id: 'wallet', label: 'Wallet', icon: Wallet },
+          { id: 'team', label: 'Team', icon: Users },
+          { id: 'profile', label: 'Account', icon: User },
+        ].map((nav) => {
+          const IconComponent = nav.icon;
+          const isActive = activeTab === nav.id;
+          return (
+            <button
+              key={nav.id}
+              type="button"
+              onClick={() => setActiveTab(nav.id as typeof activeTab)}
+              className={
+                'flex flex-col items-center gap-0.5 px-2.5 py-1 rounded-xl transition ' +
+                (isActive ? 'text-[#0B192C] font-black' : 'text-slate-400 font-semibold')
+              }
+            >
+              <IconComponent className={'w-5 h-5 ' + (isActive ? 'text-[#D4AF37]' : '')} />
+              <span className="text-[10px]">{nav.label}</span>
+            </button>
+          );
+        })}
+      </nav>
+    </div>
+  );
+            }
+            
