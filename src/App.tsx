@@ -995,9 +995,8 @@ export default function App() {
                   </span>
                   <button
                     type="button"
-                    onClick={() =>
-                      handleCopy(`https://kjev.et/join/${userReferralCode}`, 'ref-link', 'Invite Link')
-                    }
+                                          onClick={() => showToast('Group Code: ' + userReferralCode)}
+                                          
                     className="w-full py-2 rounded-xl bg-[#FBBF24] text-[#0B192C] text-xs font-extrabold flex items-center justify-center gap-1"
                   >
                     <Copy className="w-3 h-3" />
