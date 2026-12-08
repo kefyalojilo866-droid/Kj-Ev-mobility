@@ -1179,8 +1179,5 @@ export default function App() {
               <div className="w-14 h-14 rounded-2xl bg-[#D4AF37] text-[#0B192C] flex items-center justify-center font-black text-xl">
                 KJ
               </div>
-              <div>
-                <h2 className="text-base font-extrabold">KJ EV Customer</h2>
-<p className="text-xs text-slate-300">
-  Customer Dashboard
-</p>
+              <div><h2 className="text-base font-extrabold">KJ EV Customer</h2>
+<p className="text-xs text-slate-300">Customer Dashboard</p>
