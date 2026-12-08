@@ -1073,7 +1073,7 @@ export default function App() {
                     <span className="text-xs font-extrabold text-[#0B192C]">
                       {rec.referenceCode}
                     </span>
-                                          <span
+                                                                <span
                         className={
                           'px-2.5 py-1 rounded-full text-[11px] font-extrabold ' +
                           (rec.status === 'Approved'
@@ -1083,6 +1083,7 @@ export default function App() {
                             : 'bg-rose-100 text-rose-700')
                         }
                       >
+                      
                       
                       {rec.status}
                     </span>
