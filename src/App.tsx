@@ -1181,3 +1181,5 @@ export default function App() {
               </div>
               <div><h2 className="text-base font-extrabold">KJ EV Customer</h2>
 <p className="text-xs text-slate-300">Customer Dashboard</p>
+Customer Dashboard
+</p>
