@@ -20,6 +20,8 @@ import {
   Phone,
   Lock,
   Building2,
+  Send,
+  Calendar,
 } from 'lucide-react';
 import { createClient } from '@supabase/supabase-js';
 
@@ -28,9 +30,13 @@ const supabaseAnonKey = import.meta.env.VITE_SUPABASE_ANON_KEY || '';
 const supabase =
   supabaseUrl && supabaseAnonKey ? createClient(supabaseUrl, supabaseAnonKey) : null;
 
+const TELEGRAM_SUPPORT_URL = 'https://t.me/Ev_invest_Support';
+const TELEGRAM_SUPPORT_HANDLE = '@Ev_invest_Support';
+
 interface EvPackage {
   id: string;
   name: string;
+  vipTier: string;
   category: 'Compact EV' | 'SUV Fleet' | 'Luxury EV' | 'Commercial';
   price: number;
   dailyIncome: number;
@@ -40,6 +46,13 @@ interface EvPackage {
   image: string;
 }
 
+interface ActiveFleetItem {
+  instanceId: string;
+  pkg: EvPackage;
+  daysRemaining: number;
+  secondsUntilNextClaim: number;
+}
+
 interface TransactionRecord {
   id: string;
   type: 'Deposit' | 'Withdraw' | 'Daily Yield';
@@ -47,15 +60,15 @@ interface TransactionRecord {
   method: string;
   status: 'Approved' | 'Pending' | 'Rejected';
   date: string;
-}
-
-const EV_CATALOG: EvPackage[] = [
+  }
+  const EV_CATALOG: EvPackage[] = [
   {
     id: 'ev-1',
     name: 'BYD Seagull Urban',
+    vipTier: 'VIP 1 • 30 Days',
     category: 'Compact EV',
     price: 2500,
-    dailyIncome: 145,
+    dailyIncome: 110,
     durationDays: 30,
     rangeKm: '405 km',
     battery: '38.8 kWh Blade',
@@ -64,6 +77,7 @@ const EV_CATALOG: EvPackage[] = [
   {
     id: 'ev-2',
     name: 'Toyota bZ4X Addis Edition',
+    vipTier: 'VIP 2 • 30 Days',
     category: 'SUV Fleet',
     price: 6000,
     dailyIncome: 370,
@@ -75,6 +89,7 @@ const EV_CATALOG: EvPackage[] = [
   {
     id: 'ev-3',
     name: 'Volkswagen ID.4 Crozz',
+    vipTier: 'VIP 3 • 30 Days',
     category: 'SUV Fleet',
     price: 12000,
     dailyIncome: 780,
@@ -86,6 +101,7 @@ const EV_CATALOG: EvPackage[] = [
   {
     id: 'ev-4',
     name: 'BYD Tang Flagship EV',
+    vipTier: 'VIP 4 • 30 Days',
     category: 'Luxury EV',
     price: 25000,
     dailyIncome: 1720,
@@ -97,6 +113,7 @@ const EV_CATALOG: EvPackage[] = [
   {
     id: 'ev-5',
     name: 'Foton eAumark Cargo Van',
+    vipTier: 'VIP 5 • 30 Days',
     category: 'Commercial',
     price: 45000,
     dailyIncome: 3250,
@@ -108,7 +125,21 @@ const EV_CATALOG: EvPackage[] = [
 ];
 
 const CATEGORIES = ['All', 'Compact EV', 'SUV Fleet', 'Luxury EV', 'Commercial'];
-    export default function App() {
+
+function formatCountdown(totalSeconds: number): string {
+  const safe = Math.max(0, totalSeconds);
+  const hrs = Math.floor(safe / 3600);
+  const mins = Math.floor((safe % 3600) / 60);
+  const secs = safe % 60;
+  return (
+    String(hrs).padStart(2, '0') +
+    ':' +
+    String(mins).padStart(2, '0') +
+    ':' +
+    String(secs).padStart(2, '0')
+  );
+}
+export default function App() {
   const [isAuthenticated, setIsAuthenticated] = useState<boolean>(false);
   const [authMode, setAuthMode] = useState<'login' | 'register'>('login');
   const [phoneInput, setPhoneInput] = useState<string>('');
@@ -119,13 +150,24 @@ const CATEGORIES = ['All', 'Compact EV', 'SUV Fleet', 'Luxury EV', 'Commercial']
   const [selectedCatalogFilter, setSelectedCatalogFilter] = useState<string>('All');
   const [balance, setBalance] = useState<number>(3450);
   const [totalEarnings, setTotalEarnings] = useState<number>(1280);
-  const [activeFleetIds, setActiveFleetIds] = useState<string[]>(['ev-1']);
+
+  const [activeFleet, setActiveFleet] = useState<ActiveFleetItem[]>([
+    {
+      instanceId: 'init-vip-1',
+      pkg: EV_CATALOG[0],
+      daysRemaining: 30,
+      secondsUntilNextClaim: 0,
+    },
+  ]);
+
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
 
   const [depositAmount, setDepositAmount] = useState<string>('2500');
   const [depositMethod, setDepositMethod] = useState<'Telebirr' | 'CBE' | 'Awash Bank'>('Telebirr');
+  const [ftCodeInput, setFtCodeInput] = useState<string>('');
   const [withdrawAmount, setWithdrawAmount] = useState<string>('');
+  const [withdrawAccount, setWithdrawAccount] = useState<string>('');
   const [walletActionTab, setWalletActionTab] = useState<'deposit' | 'withdraw'>('deposit');
 
   const [transactions, setTransactions] = useState<TransactionRecord[]>([
@@ -140,8 +182,8 @@ const CATEGORIES = ['All', 'Compact EV', 'SUV Fleet', 'Luxury EV', 'Commercial']
     {
       id: 'TX-9045',
       type: 'Daily Yield',
-      amount: 145,
-      method: 'BYD Seagull Urban',
+      amount: 110,
+      method: 'BYD Seagull Urban (VIP 1)',
       status: 'Approved',
       date: '2026-12-07 09:00',
     },
@@ -155,10 +197,11 @@ const CATEGORIES = ['All', 'Compact EV', 'SUV Fleet', 'Luxury EV', 'Commercial']
     },
   ]);
 
-  const userPhone = phoneInput || '+251 911 24 8890';
-  const userReferralCode = 'KJEV8842';
-
-  const showToast = (msg: string) => {
+  const userPhone = phoneInput || '+251 902 61 6563';
+  const normalizedDigits = userPhone.replace(/\D/g, '');
+  const isAdmin = normalizedDigits.endsWith('902616563');
+  const userReferralCode = 'GTEP8842';
+    const showToast = (msg: string) => {
     setToastMessage(msg);
   };
 
@@ -167,6 +210,48 @@ const CATEGORIES = ['All', 'Compact EV', 'SUV Fleet', 'Luxury EV', 'Commercial']
     const timer = setTimeout(() => setToastMessage(null), 3000);
     return () => clearTimeout(timer);
   }, [toastMessage]);
+
+  useEffect(() => {
+    const interval = setInterval(() => {
+      setActiveFleet((prev) =>
+        prev.map((item) =>
+          item.secondsUntilNextClaim > 0
+            ? { ...item, secondsUntilNextClaim: item.secondsUntilNextClaim - 1 }
+            : item
+        )
+      );
+    }, 1000);
+    return () => clearInterval(interval);
+  }, []);
+
+  const syncSqlProfileAndTx = async (
+    txRecord?: TransactionRecord,
+    nextBalance?: number
+  ) => {
+    if (!supabase) return;
+    try {
+      const cleanPhone = normalizedDigits || '251902616563';
+      await supabase.from('profiles').upsert(
+        {
+          phone: cleanPhone,
+          role: cleanPhone.endsWith('902616563') ? 'admin' : 'user',
+          balance: typeof nextBalance === 'number' ? nextBalance : balance,
+        },
+        { onConflict: 'phone' }
+      );
+      if (txRecord) {
+        const tableName = txRecord.type === 'Withdraw' ? 'withdrawals' : 'deposits';
+        await supabase.from(tableName).insert({
+          phone: cleanPhone,
+          amount: txRecord.amount,
+          method: txRecord.method,
+          status: txRecord.status.toLowerCase(),
+        });
+      }
+    } catch {
+      // Keeps UI responsive even if table policies differ
+    }
+  };
 
   const handleCopy = (text: string, key: string, label: string) => {
     if (navigator.clipboard && navigator.clipboard.writeText) {
@@ -177,6 +262,10 @@ const CATEGORIES = ['All', 'Compact EV', 'SUV Fleet', 'Luxury EV', 'Commercial']
     setTimeout(() => setCopiedKey(null), 2000);
   };
 
+  const openTelegramSupport = () => {
+    window.open(TELEGRAM_SUPPORT_URL, '_blank', 'noopener,noreferrer');
+  };
+
   const handleAuthSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!phoneInput.trim() || !passwordInput.trim()) {
@@ -185,63 +274,110 @@ const CATEGORIES = ['All', 'Compact EV', 'SUV Fleet', 'Luxury EV', 'Commercial']
     }
     if (supabase) {
       try {
-        const emailAlias = phoneInput.replace(/\D/g, '') + '@kjev.et';
+        const emailAlias = phoneInput.replace(/\D/g, '') + '@gtep.et';
         if (authMode === 'register') {
           await supabase.auth.signUp({ email: emailAlias, password: passwordInput });
         } else {
           await supabase.auth.signInWithPassword({ email: emailAlias, password: passwordInput });
         }
+        await syncSqlProfileAndTx();
       } catch {
         // Fallback to local session if Supabase credentials are still being configured
       }
     }
     setIsAuthenticated(true);
-    showToast(authMode === 'login' ? 'Welcome back to KJ EV Mobility!' : 'Account created successfully!');
+    showToast(authMode === 'login' ? 'Welcome back to G TEP!' : 'G TEP account created successfully!');
   };
-
-  const handleLeaseEv = (item: EvPackage) => {
+  const handleLeaseEv = async (item: EvPackage) => {
     if (balance < item.price) {
       showToast('Insufficient ETB balance. Please top up your wallet.');
       setActiveTab('wallet');
       setWalletActionTab('deposit');
       return;
     }
-    setBalance((prev) => prev - item.price);
-    setActiveFleetIds((prev) => [...prev, item.id]);
-    setTransactions((prev) => [
-      {
-        id: 'TX-' + Math.floor(1000 + Math.random() * 9000),
-        type: 'Daily Yield',
-        amount: item.price,
-        method: 'Activated: ' + item.name,
-        status: 'Approved',
-        date: 'Just now',
-      },
-      ...prev,
-    ]);
-    showToast('Successfully activated ' + item.name + '!');
+    const nextBal = balance - item.price;
+    setBalance(nextBal);
+    const newFleetItem: ActiveFleetItem = {
+      instanceId: item.id + '-' + Date.now(),
+      pkg: item,
+      daysRemaining: item.durationDays,
+      secondsUntilNextClaim: 86400,
+    };
+    setActiveFleet((prev) => [newFleetItem, ...prev]);
+    const tx: TransactionRecord = {
+      id: 'TX-' + Math.floor(1000 + Math.random() * 9000),
+      type: 'Daily Yield',
+      amount: item.price,
+      method: 'Activated: ' + item.name + ' (' + item.vipTier + ')',
+      status: 'Approved',
+      date: 'Just now',
+    };
+    setTransactions((prev) => [tx, ...prev]);
+    await syncSqlProfileAndTx(tx, nextBal);
+    showToast('Activated ' + item.name + ' (' + item.durationDays + ' VIP Days)!');
   };
 
-  const handleDepositSubmit = (e: React.FormEvent) => {
+  const handleClaimDailyYield = async (instanceId: string) => {
+    const target = activeFleet.find((f) => f.instanceId === instanceId);
+    if (!target) return;
+    if (target.daysRemaining <= 0) {
+      showToast('30-day VIP cycle completed for this unit.');
+      return;
+    }
+    const payout = target.pkg.dailyIncome;
+    const nextBal = balance + payout;
+    setBalance(nextBal);
+    setTotalEarnings((prev) => prev + payout);
+    setActiveFleet((prev) =>
+      prev.map((f) =>
+        f.instanceId === instanceId
+          ? {
+              ...f,
+              daysRemaining: Math.max(0, f.daysRemaining - 1),
+              secondsUntilNextClaim: 86400,
+            }
+          : f
+      )
+    );
+    const tx: TransactionRecord = {
+      id: 'TX-' + Math.floor(1000 + Math.random() * 9000),
+      type: 'Daily Yield',
+      amount: payout,
+      method: target.pkg.name + ' (24h Yield)',
+      status: 'Approved',
+      date: 'Just now',
+    };
+    setTransactions((prev) => [tx, ...prev]);
+    await syncSqlProfileAndTx(tx, nextBal);
+    showToast('Claimed +' + payout + ' ETB (24h yield)!');
+  };
+
+  const handleDepositSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     const amt = Number(depositAmount);
     if (!amt || amt < 500) {
       showToast('Minimum deposit is 500 ETB');
       return;
     }
+    if (!ftCodeInput.trim()) {
+      showToast('Please enter your transaction reference / FT code');
+      return;
+    }
     const newTx: TransactionRecord = {
       id: 'TX-' + Math.floor(1000 + Math.random() * 9000),
       type: 'Deposit',
       amount: amt,
-      method: depositMethod,
+      method: depositMethod + ' (' + ftCodeInput.trim() + ')',
       status: 'Pending',
       date: 'Just now',
     };
     setTransactions((prev) => [newTx, ...prev]);
+    setFtCodeInput('');
+    await syncSqlProfileAndTx(newTx, balance);
     showToast('Deposit request of ' + amt.toLocaleString() + ' ETB submitted!');
   };
 
-  const handleWithdrawSubmit = (e: React.FormEvent) => {
+  const handleWithdrawSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     const amt = Number(withdrawAmount);
     if (!amt || amt < 300) {
@@ -252,17 +388,23 @@ const CATEGORIES = ['All', 'Compact EV', 'SUV Fleet', 'Luxury EV', 'Commercial']
       showToast('Amount exceeds available wallet balance');
       return;
     }
-    setBalance((prev) => prev - amt);
+    if (!withdrawAccount.trim()) {
+      showToast('Please enter your Telebirr or CBE account number');
+      return;
+    }
+    const nextBal = balance - amt;
+    setBalance(nextBal);
     const newTx: TransactionRecord = {
       id: 'TX-' + Math.floor(1000 + Math.random() * 9000),
       type: 'Withdraw',
       amount: amt,
-      method: 'Telebirr / CBE',
+      method: 'Payout to ' + withdrawAccount.trim(),
       status: 'Pending',
       date: 'Just now',
     };
     setTransactions((prev) => [newTx, ...prev]);
     setWithdrawAmount('');
+    await syncSqlProfileAndTx(newTx, nextBal);
     showToast('Withdrawal of ' + amt.toLocaleString() + ' ETB queued for payout');
   };
 
@@ -270,7 +412,7 @@ const CATEGORIES = ['All', 'Compact EV', 'SUV Fleet', 'Luxury EV', 'Commercial']
     selectedCatalogFilter === 'All'
       ? EV_CATALOG
       : EV_CATALOG.filter((ev) => ev.category === selectedCatalogFilter);
-      if (!isAuthenticated) {
+        if (!isAuthenticated) {
     return (
       <div className="min-h-screen bg-[#0B192C] text-white flex flex-col justify-between p-6 max-w-md mx-auto">
         {toastMessage && (
@@ -282,13 +424,13 @@ const CATEGORIES = ['All', 'Compact EV', 'SUV Fleet', 'Luxury EV', 'Commercial']
         <div className="pt-8">
           <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-white/10 border border-[#D4AF37]/40 text-[#D4AF37] text-xs font-bold mb-4">
             <Zap className="w-3.5 h-3.5" />
-            <span>Ethiopia Green Fleet Network</span>
+            <span>Ethiopia Green Fleet & Online Work Network</span>
           </div>
           <h1 className="text-3xl font-black tracking-tight">
-            KJ EV <span className="text-[#D4AF37]">Mobility</span>
+            G <span className="text-[#D4AF37]">TEP</span>
           </h1>
           <p className="text-slate-300 text-sm mt-2 leading-relaxed">
-            Clean electric vehicle leasing, smart charging hubs, and daily mobility returns across Addis Ababa.
+            Clean electric vehicle marketplace, 30-day VIP cycles, smart charging hubs, and daily online returns across Ethiopia.
           </p>
         </div>
 
@@ -325,7 +467,7 @@ const CATEGORIES = ['All', 'Compact EV', 'SUV Fleet', 'Luxury EV', 'Commercial']
               <Phone className="w-4 h-4 text-slate-400 mr-2" />
               <input
                 type="tel"
-                placeholder="+251 911 00 0000"
+                placeholder="+251 902 61 6563"
                 value={phoneInput}
                 onChange={(e) => setPhoneInput(e.target.value)}
                 className="bg-transparent text-sm w-full outline-none font-semibold"
@@ -352,7 +494,7 @@ const CATEGORIES = ['All', 'Compact EV', 'SUV Fleet', 'Luxury EV', 'Commercial']
               <label className="block text-xs font-bold text-slate-600 mb-1">Invitation Code (Optional)</label>
               <input
                 type="text"
-                placeholder="e.g. KJEV8842"
+                placeholder="e.g. GTEP8842"
                 value={inviteInput}
                 onChange={(e) => setInviteInput(e.target.value)}
                 className="w-full border border-slate-200 rounded-xl px-3 py-2.5 bg-slate-50 text-sm outline-none font-semibold"
@@ -364,14 +506,14 @@ const CATEGORIES = ['All', 'Compact EV', 'SUV Fleet', 'Luxury EV', 'Commercial']
             type="submit"
             className="w-full py-3.5 rounded-xl bg-[#0B192C] text-[#D4AF37] font-extrabold text-sm shadow-md active:scale-[0.99] transition"
           >
-            {authMode === 'login' ? 'Access Dashboard' : 'Register & Claim Starter Bonus'}
+            {authMode === 'login' ? 'Access G TEP Dashboard' : 'Register & Claim Starter Bonus'}
           </button>
 
           <button
             type="button"
             onClick={() => {
               setIsAuthenticated(true);
-              showToast('Entered Demo Mode');
+              showToast('Entered G TEP Demo Mode');
             }}
             className="w-full py-2 text-xs font-bold text-slate-500 hover:text-[#0B192C]"
           >
@@ -380,11 +522,11 @@ const CATEGORIES = ['All', 'Compact EV', 'SUV Fleet', 'Luxury EV', 'Commercial']
         </form>
 
         <div className="text-center text-[11px] text-slate-400 pb-2">
-          Powered by KJ EV Mobility Ethiopia • Telebirr & CBE Verified
+          Powered by G TEP Ethiopia • Telebirr & CBE Verified
         </div>
       </div>
     );
-        }
+  }
       return (
     <div className="min-h-screen bg-slate-100 text-slate-900 pb-24 max-w-md mx-auto relative shadow-xl">
       {toastMessage && (
@@ -401,13 +543,13 @@ const CATEGORIES = ['All', 'Compact EV', 'SUV Fleet', 'Luxury EV', 'Commercial']
               <Zap className="w-5 h-5" />
             </div>
             <div>
-              <h1 className="text-base font-black tracking-tight">KJ EV Mobility</h1>
+              <h1 className="text-base font-black tracking-tight">G TEP</h1>
               <p className="text-[11px] text-slate-300">{userPhone}</p>
             </div>
           </div>
           <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-emerald-500/20 text-emerald-300 text-[11px] font-bold">
             <ShieldCheck className="w-3.5 h-3.5" />
-            Verified Fleet
+            {isAdmin ? 'Admin Verified' : 'Verified Fleet'}
           </span>
         </div>
 
@@ -457,29 +599,27 @@ const CATEGORIES = ['All', 'Compact EV', 'SUV Fleet', 'Luxury EV', 'Commercial']
       <main className="px-4 pt-5 space-y-5">
         {activeTab === 'home' && (
           <>
-            {/* Quick Stats */}
             <div className="grid grid-cols-3 gap-2.5">
               <div className="bg-white p-3 rounded-2xl border border-slate-200/80 shadow-sm">
                 <BatteryCharging className="w-4 h-4 text-emerald-600 mb-1" />
-                <p className="text-[11px] text-slate-500 font-semibold">Active EVs</p>
-                <p className="text-sm font-black text-slate-900">{activeFleetIds.length} Units</p>
+                <p className="text-[11px] text-slate-500 font-semibold">Active VIPs</p>
+                <p className="text-sm font-black text-slate-900">{activeFleet.length} Units</p>
               </div>
               <div className="bg-white p-3 rounded-2xl border border-slate-200/80 shadow-sm">
                 <TrendingUp className="w-4 h-4 text-[#D4AF37] mb-1" />
-                <p className="text-[11px] text-slate-500 font-semibold">Daily Rate</p>
-                <p className="text-sm font-black text-slate-900">5.8% – 7.2%</p>
+                <p className="text-[11px] text-slate-500 font-semibold">VIP Cycle</p>
+                <p className="text-sm font-black text-slate-900">30 Days</p>
               </div>
               <div className="bg-white p-3 rounded-2xl border border-slate-200/80 shadow-sm">
                 <Sparkles className="w-4 h-4 text-sky-600 mb-1" />
-                <p className="text-[11px] text-slate-500 font-semibold">Hub Status</p>
+                <p className="text-[11px] text-slate-500 font-semibold">G TEP Hub</p>
                 <p className="text-sm font-black text-emerald-600">Online</p>
               </div>
             </div>
 
-            {/* Catalog Filter Bar */}
             <div>
               <div className="flex items-center justify-between mb-2.5">
-                <h2 className="text-sm font-black text-[#0B192C]">EV Fleet Leasing Catalog</h2>
+                <h2 className="text-sm font-black text-[#0B192C]">G TEP EV & VIP Catalog (30 Days)</h2>
                 <span className="text-[11px] font-bold text-slate-500">{filteredCatalog.length} models</span>
               </div>
 
@@ -502,7 +642,6 @@ const CATEGORIES = ['All', 'Compact EV', 'SUV Fleet', 'Luxury EV', 'Commercial']
               </div>
             </div>
 
-            {/* EV Cards */}
             <div className="space-y-3.5">
               {filteredCatalog.map((ev) => (
                 <div
@@ -512,7 +651,7 @@ const CATEGORIES = ['All', 'Compact EV', 'SUV Fleet', 'Luxury EV', 'Commercial']
                   <div className="relative h-36 bg-slate-200">
                     <img src={ev.image} alt={ev.name} className="w-full h-full object-cover" />
                     <span className="absolute top-2.5 left-2.5 px-2.5 py-1 rounded-full bg-[#0B192C]/90 text-[#D4AF37] text-[10px] font-extrabold">
-                      {ev.category}
+                      {ev.vipTier} • {ev.category}
                     </span>
                     <span className="absolute bottom-2.5 right-2.5 px-2.5 py-1 rounded-full bg-white/95 text-slate-900 text-[10px] font-extrabold">
                       {ev.rangeKm} • {ev.battery}
@@ -524,7 +663,7 @@ const CATEGORIES = ['All', 'Compact EV', 'SUV Fleet', 'Luxury EV', 'Commercial']
                       <div>
                         <h3 className="text-sm font-black text-slate-900">{ev.name}</h3>
                         <p className="text-[11px] text-slate-500 mt-0.5">
-                          Contract Cycle: {ev.durationDays} Days
+                          VIP Duration: {ev.durationDays} Days (24h Daily Payout)
                         </p>
                       </div>
                       <div className="text-right">
@@ -532,7 +671,7 @@ const CATEGORIES = ['All', 'Compact EV', 'SUV Fleet', 'Luxury EV', 'Commercial']
                           {ev.price.toLocaleString()} ETB
                         </p>
                         <p className="text-[11px] font-extrabold text-emerald-600">
-                          +{ev.dailyIncome} ETB / day
+                          +{ev.dailyIncome.toLocaleString()} ETB/24h
                         </p>
                       </div>
                     </div>
@@ -540,10 +679,10 @@ const CATEGORIES = ['All', 'Compact EV', 'SUV Fleet', 'Luxury EV', 'Commercial']
                     <button
                       type="button"
                       onClick={() => handleLeaseEv(ev)}
-                      className="mt-3.5 w-full py-2.5 rounded-xl bg-[#0B192C] text-[#D4AF37] text-xs font-extrabold flex items-center justify-center gap-1.5 active:scale-[0.99] transition"
+                      className="mt-3 w-full py-2.5 rounded-xl bg-[#0B192C] text-[#D4AF37] text-xs font-extrabold flex items-center justify-center gap-1.5 active:scale-[0.99] transition"
                     >
-                      <Car className="w-4 h-4" />
-                      Activate EV Lease
+                      <span>Activate {ev.durationDays}-Day VIP Unit</span>
+                      <ChevronRight className="w-4 h-4" />
                     </button>
                   </div>
                 </div>
@@ -551,49 +690,69 @@ const CATEGORIES = ['All', 'Compact EV', 'SUV Fleet', 'Luxury EV', 'Commercial']
             </div>
           </>
         )}
+                {activeTab === 'fleet' && (
+          <div className="space-y-3.5">
+            <div className="flex items-center justify-between">
+              <h2 className="text-sm font-black text-[#0B192C]">My Active 30-Day VIP Fleet</h2>
+              <span className="text-xs font-bold text-emerald-600">
+                {activeFleet.length} Active
+              </span>
+            </div>
 
-        {activeTab === 'fleet' && (
-          <div className="space-y-3">
-            <h2 className="text-sm font-black text-[#0B192C]">My Active Electric Fleet</h2>
-            {activeFleetIds.length === 0 ? (
+            {activeFleet.length === 0 ? (
               <div className="bg-white rounded-2xl p-6 text-center border border-slate-200">
-                <p className="text-xs text-slate-500">No active vehicles yet.</p>
+                <Car className="w-8 h-8 text-slate-400 mx-auto mb-2" />
+                <p className="text-sm font-bold text-slate-700">No active VIP units yet</p>
+                <p className="text-xs text-slate-500 mt-1">
+                  Activate a 30-day VIP EV unit from the G TEP catalog to start 24h earnings.
+                </p>
               </div>
             ) : (
-              activeFleetIds.map((id, index) => {
-                const ev = EV_CATALOG.find((item) => item.id === id) || EV_CATALOG[0];
-                return (
-                  <div
-                    key={id + '-' + index}
-                    className="bg-white rounded-2xl p-4 border border-slate-200 shadow-sm flex items-center justify-between"
-                  >
-                    <div>
-                      <span className="inline-block px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[10px] font-extrabold mb-1">
-                        Charging & Earning
+              activeFleet.map((item) => (
+                <div
+                  key={item.instanceId}
+                  className="bg-white rounded-2xl p-4 border border-slate-200 shadow-sm space-y-3"
+                >
+                  <div className="flex items-center gap-3">
+                    <img
+                      src={item.pkg.image}
+                      alt={item.pkg.name}
+                      className="w-16 h-16 rounded-xl object-cover bg-slate-100"
+                    />
+                    <div className="flex-1">
+                      <span className="text-[10px] font-extrabold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700">
+                        {item.pkg.vipTier} • {item.daysRemaining} Days Left
                       </span>
-                      <h3 className="text-sm font-black text-slate-900">{ev.name}</h3>
-                      <p className="text-xs text-slate-500">Daily Yield: +{ev.dailyIncome} ETB</p>
+                      <h3 className="text-sm font-black text-slate-900 mt-1">{item.pkg.name}</h3>
+                      <p className="text-xs font-bold text-emerald-600">
+                        Daily Yield: +{item.pkg.dailyIncome.toLocaleString()} ETB / 24h
+                      </p>
+                      <p className="text-[11px] font-bold text-slate-500 flex items-center gap-1 mt-0.5">
+                        <Calendar className="w-3 h-3" />
+                        <span>
+                          24h Timer:{' '}
+                          {item.secondsUntilNextClaim > 0
+                            ? formatCountdown(item.secondsUntilNextClaim)
+                            : 'Ready to Claim'}
+                        </span>
+                      </p>
                     </div>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setBalance((prev) => prev + ev.dailyIncome);
-                        setTotalEarnings((prev) => prev + ev.dailyIncome);
-                        showToast('Collected +' + ev.dailyIncome + ' ETB yield!');
-                      }}
-                      className="px-3 py-2 rounded-xl bg-[#D4AF37] text-[#0B192C] text-xs font-extrabold"
-                    >
-                      Claim Yield
-                    </button>
                   </div>
-                );
-              })
+                  <button
+                    type="button"
+                    onClick={() => handleClaimDailyYield(item.instanceId)}
+                    className="w-full py-2.5 rounded-xl bg-[#D4AF37] text-[#0B192C] text-xs font-extrabold"
+                  >
+                    Collect 24h Yield (+{item.pkg.dailyIncome} ETB)
+                  </button>
+                </div>
+              ))
             )}
           </div>
         )}
-                      {activeTab === 'wallet' && (
+                        {activeTab === 'wallet' && (
           <div className="space-y-4">
-            <div className="bg-white p-1 rounded-xl border border-slate-200 flex">
+            <div className="flex bg-white p-1 rounded-xl border border-slate-200">
               <button
                 type="button"
                 onClick={() => setWalletActionTab('deposit')}
@@ -602,7 +761,7 @@ const CATEGORIES = ['All', 'Compact EV', 'SUV Fleet', 'Luxury EV', 'Commercial']
                   (walletActionTab === 'deposit' ? 'bg-[#0B192C] text-[#D4AF37]' : 'text-slate-600')
                 }
               >
-                Deposit Funds
+                Deposit ETB
               </button>
               <button
                 type="button"
@@ -612,16 +771,17 @@ const CATEGORIES = ['All', 'Compact EV', 'SUV Fleet', 'Luxury EV', 'Commercial']
                   (walletActionTab === 'withdraw' ? 'bg-[#0B192C] text-[#D4AF37]' : 'text-slate-600')
                 }
               >
-                Withdraw Funds
+                Withdraw ETB
               </button>
             </div>
 
             {walletActionTab === 'deposit' ? (
               <form
                 onSubmit={handleDepositSubmit}
-                className="bg-white rounded-2xl p-4 border border-slate-200 space-y-3"
+                className="bg-white rounded-2xl p-4 border border-slate-200 space-y-3.5"
               >
-                <h3 className="text-sm font-black text-[#0B192C]">Top Up Wallet (ETB)</h3>
+                <h3 className="text-sm font-black text-[#0B192C]">G TEP Official Payment Channels</h3>
+
                 <div className="grid grid-cols-3 gap-2">
                   {(['Telebirr', 'CBE', 'Awash Bank'] as const).map((method) => (
                     <button
@@ -640,13 +800,63 @@ const CATEGORIES = ['All', 'Compact EV', 'SUV Fleet', 'Luxury EV', 'Commercial']
                   ))}
                 </div>
 
+                <div className="bg-slate-50 border border-slate-200 rounded-xl p-3 flex items-center justify-between">
+                  <div className="flex items-center gap-2">
+                    <Building2 className="w-4 h-4 text-[#0B192C]" />
+                    <div>
+                      <p className="text-[10px] font-bold text-slate-500">
+                        {depositMethod} Account (G TEP Official)
+                      </p>
+                      <p className="text-xs font-black text-slate-900">
+                        {depositMethod === 'Telebirr'
+                          ? '0902616563'
+                          : depositMethod === 'CBE'
+                          ? '1000482910457'
+                          : '0132098412200'}
+                      </p>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      handleCopy(
+                        depositMethod === 'Telebirr'
+                          ? '0902616563'
+                          : depositMethod === 'CBE'
+                          ? '1000482910457'
+                          : '0132098412200',
+                        'pay-acct',
+                        depositMethod + ' Account'
+                      )
+                    }
+                    className="px-2.5 py-1.5 rounded-lg bg-[#0B192C] text-[#D4AF37] text-[11px] font-bold flex items-center gap-1"
+                  >
+                    <Copy className="w-3.5 h-3.5" />
+                    {copiedKey === 'pay-acct' ? 'Copied' : 'Copy'}
+                  </button>
+                </div>
+
                 <div>
                   <label className="block text-xs font-bold text-slate-600 mb-1">Amount (ETB)</label>
                   <input
                     type="number"
                     value={depositAmount}
                     onChange={(e) => setDepositAmount(e.target.value)}
-                    className="w-full border border-slate-200 rounded-xl px-3 py-2.5 text-sm font-extrabold"
+                    placeholder="2500"
+                    className="w-full border border-slate-200 rounded-xl px-3 py-2 text-sm font-bold bg-slate-50 outline-none"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-bold text-slate-600 mb-1">
+                    Transaction Reference / FT Code
+                  </label>
+                  <input
+                    type="text"
+                    value={ftCodeInput}
+                    onChange={(e) => setFtCodeInput(e.target.value)}
+                    placeholder="e.g. FT26342X901"
+                    className="w-full border border-slate-200 rounded-xl px-3 py-2 text-sm font-bold bg-slate-50 outline-none"
                   />
                 </div>
 
@@ -654,161 +864,184 @@ const CATEGORIES = ['All', 'Compact EV', 'SUV Fleet', 'Luxury EV', 'Commercial']
                   type="submit"
                   className="w-full py-3 rounded-xl bg-[#0B192C] text-[#D4AF37] text-xs font-extrabold"
                 >
-                  Confirm {depositMethod} Deposit
+                  Submit Deposit Verification
+                </button>
+
+                <button
+                  type="button"
+                  onClick={openTelegramSupport}
+                  className="w-full py-2.5 rounded-xl bg-sky-50 text-sky-700 border border-sky-200 text-xs font-extrabold flex items-center justify-center gap-1.5"
+                >
+                  <Send className="w-3.5 h-3.5" />
+                  <span>Send Receipt to {TELEGRAM_SUPPORT_HANDLE}</span>
                 </button>
               </form>
             ) : (
               <form
                 onSubmit={handleWithdrawSubmit}
-                className="bg-white rounded-2xl p-4 border border-slate-200 space-y-3"
+                className="bg-white rounded-2xl p-4 border border-slate-200 space-y-3.5"
               >
-                <h3 className="text-sm font-black text-[#0B192C]">Withdraw Earnings</h3>
+                <h3 className="text-sm font-black text-[#0B192C]">Withdraw ETB Earnings</h3>
                 <div>
                   <label className="block text-xs font-bold text-slate-600 mb-1">
-                    Amount to Withdraw (Min 300 ETB)
+                    Withdraw Amount (Min 300 ETB)
                   </label>
                   <input
                     type="number"
-                    placeholder="Enter ETB amount"
                     value={withdrawAmount}
                     onChange={(e) => setWithdrawAmount(e.target.value)}
-                    className="w-full border border-slate-200 rounded-xl px-3 py-2.5 text-sm font-extrabold"
+                    placeholder="1000"
+                    className="w-full border border-slate-200 rounded-xl px-3 py-2 text-sm font-bold bg-slate-50 outline-none"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-bold text-slate-600 mb-1">
+                    Your Telebirr Phone or CBE Account
+                  </label>
+                  <input
+                    type="text"
+                    value={withdrawAccount}
+                    onChange={(e) => setWithdrawAccount(e.target.value)}
+                    placeholder="09... or 1000..."
+                    className="w-full border border-slate-200 rounded-xl px-3 py-2 text-sm font-bold bg-slate-50 outline-none"
                   />
                 </div>
                 <button
                   type="submit"
                   className="w-full py-3 rounded-xl bg-[#D4AF37] text-[#0B192C] text-xs font-extrabold"
                 >
-                  Submit Withdrawal Request
+                  Request Payout
                 </button>
               </form>
             )}
 
-            {/* Transaction History */}
-            <div className="space-y-2.5">
+            <div className="bg-white rounded-2xl p-4 border border-slate-200 space-y-3">
               <h3 className="text-sm font-black text-[#0B192C]">Recent Transactions</h3>
-              {transactions.map((rec) => (
+              {transactions.map((tx) => (
                 <div
-                  key={rec.id}
-                  className="bg-white rounded-2xl p-3.5 border border-slate-200 flex items-center justify-between"
+                  key={tx.id}
+                  className="flex items-center justify-between py-2 border-b border-slate-100 last:border-none"
                 >
                   <div>
                     <p className="text-xs font-black text-slate-900">
-                      {rec.type} • {rec.amount.toLocaleString()} ETB
+                      {tx.type} • {tx.amount.toLocaleString()} ETB
                     </p>
                     <p className="text-[11px] text-slate-500">
-                      {rec.method} • {rec.date}
+                      {tx.method} • {tx.date}
                     </p>
                   </div>
                   <span
                     className={
-                      'px-2.5 py-1 rounded-full text-[11px] font-extrabold ' +
-                      (rec.status === 'Approved'
-                        ? 'bg-emerald-100 text-[#059669]'
-                        : rec.status === 'Pending'
-                        ? 'bg-amber-100 text-amber-800'
+                      'inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-extrabold ' +
+                      (tx.status === 'Approved'
+                        ? 'bg-emerald-100 text-emerald-700'
+                        : tx.status === 'Pending'
+                        ? 'bg-amber-100 text-amber-700'
                         : 'bg-rose-100 text-rose-700')
                     }
                   >
-                    {rec.status}
+                    {tx.status === 'Approved' && <CheckCircle2 className="w-3 h-3" />}
+                    {tx.status === 'Pending' && <Clock className="w-3 h-3" />}
+                    {tx.status === 'Rejected' && <XCircle className="w-3 h-3" />}
+                    {tx.status}
                   </span>
                 </div>
               ))}
             </div>
           </div>
         )}
-
-        {activeTab === 'team' && (
+                          {activeTab === 'team' && (
           <div className="space-y-4">
             <div className="bg-[#0B192C] text-white rounded-2xl p-5 space-y-3">
-              <span className="inline-block px-2.5 py-1 rounded-full bg-[#D4AF37]/20 text-[#D4AF37] text-[11px] font-extrabold">
-                Partner Referral Program
-              </span>
-              <h2 className="text-lg font-black">Invite Partners & Earn 10% Fleet Bonus</h2>
+              <h2 className="text-base font-black text-[#D4AF37]">G TEP Partner Network</h2>
               <p className="text-xs text-slate-300 leading-relaxed">
-                Share your official KJ EV Mobility partner code with friends in Ethiopia and earn instant commissions.
+                Share your official G TEP invitation code and earn daily fleet & task commission rewards across the 30-day cycle.
               </p>
-
-              <div className="bg-white/10 rounded-xl p-3 flex items-center justify-between">
+              <div className="bg-white/10 border border-[#D4AF37]/40 rounded-xl p-3 flex items-center justify-between">
                 <div>
-                  <p className="text-[10px] text-slate-300 uppercase">Your Partner Code</p>
-                  <p className="text-base font-black text-[#D4AF37]">{userReferralCode}</p>
+                  <p className="text-[10px] text-slate-300 uppercase font-bold">Your Referral Code</p>
+                  <p className="text-base font-black text-[#D4AF37] tracking-wider">{userReferralCode}</p>
                 </div>
                 <button
                   type="button"
-                  onClick={() => handleCopy(userReferralCode, 'code', 'Partner Code')}
-                  className="px-3 py-1.5 rounded-lg bg-white text-[#0B192C] text-xs font-extrabold flex items-center gap-1"
+                  onClick={() => handleCopy(userReferralCode, 'ref-code', 'G TEP Referral Code')}
+                  className="px-3 py-2 rounded-lg bg-[#D4AF37] text-[#0B192C] text-xs font-extrabold flex items-center gap-1"
                 >
-                  {copiedKey === 'code' ? <CheckCircle2 className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
-                  Copy
+                  <Copy className="w-3.5 h-3.5" />
+                  {copiedKey === 'ref-code' ? 'Copied' : 'Copy'}
                 </button>
               </div>
+            </div>
 
-              <button
-                type="button"
-                onClick={() => showToast('Group Code: ' + userReferralCode)}
-                className="w-full py-2.5 rounded-xl bg-[#FBBF24] text-[#0B192C] text-xs font-extrabold flex items-center justify-center gap-1"
-              >
-                Share Partner Group Code
-              </button>
+            <div className="grid grid-cols-2 gap-3">
+              <div className="bg-white p-4 rounded-2xl border border-slate-200">
+                <p className="text-[11px] font-bold text-slate-500">Team Members</p>
+                <p className="text-lg font-black text-[#0B192C] mt-1">14 Active</p>
+              </div>
+              <div className="bg-white p-4 rounded-2xl border border-slate-200">
+                <p className="text-[11px] font-bold text-slate-500">Team Bonus</p>
+                <p className="text-lg font-black text-emerald-600 mt-1">+640 ETB</p>
+              </div>
             </div>
           </div>
         )}
 
         {activeTab === 'profile' && (
-          <div className="space-y-3">
-            <div className="bg-white rounded-2xl p-4 border border-slate-200 flex items-center justify-between">
-              <div className="flex items-center gap-3">
-                <div className="w-11 h-11 rounded-full bg-[#0B192C] text-[#D4AF37] flex items-center justify-center font-black">
-                  KJ
-                </div>
-                <div>
-                  <p className="text-sm font-black text-slate-900">{userPhone}</p>
-                  <p className="text-xs text-slate-500">ID: {userReferralCode}</p>
-                </div>
+          <div className="space-y-4">
+            <div className="bg-white rounded-2xl p-5 border border-slate-200 flex items-center justify-between">
+              <div>
+                <h2 className="text-base font-black text-[#0B192C]">G TEP Member Account</h2>
+                <p className="text-xs font-semibold text-slate-500 mt-0.5">{userPhone}</p>
+                <p className="text-[11px] font-bold text-slate-500 mt-1">
+                  SQL Status: {supabase ? 'Connected' : 'Local / Env Ready'}
+                </p>
+                {isAdmin && (
+                  <span className="inline-block mt-2 px-2.5 py-0.5 rounded-full bg-[#0B192C] text-[#D4AF37] text-[10px] font-extrabold">
+                    Super Admin Access Enabled (0902616563)
+                  </span>
+                )}
               </div>
-              <Building2 className="w-5 h-5 text-slate-400" />
+              <ShieldCheck className="w-8 h-8 text-emerald-600" />
             </div>
 
-            <div className="bg-white rounded-2xl divide-y divide-slate-100 border border-slate-200">
+            <div className="bg-white rounded-2xl p-4 border border-slate-200 flex items-center justify-between">
+              <div>
+                <p className="text-xs font-black text-[#0B192C]">Official Telegram Support</p>
+                <p className="text-[11px] font-bold text-sky-700 mt-0.5">{TELEGRAM_SUPPORT_HANDLE}</p>
+              </div>
               <button
                 type="button"
-                onClick={() => showToast('Addis Ababa Bole EV Hub Support: @KJEVSupport')}
-                className="w-full p-4 flex items-center justify-between text-xs font-bold text-slate-700"
+                onClick={openTelegramSupport}
+                className="px-3.5 py-2 rounded-xl bg-[#0B192C] text-[#D4AF37] text-xs font-extrabold flex items-center gap-1.5"
               >
-                <span className="flex items-center gap-2">
-                  <Clock className="w-4 h-4 text-[#0B192C]" />
-                  24/7 Charging & Fleet Support
-                </span>
-                <ChevronRight className="w-4 h-4 text-slate-400" />
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setIsAuthenticated(false);
-                  showToast('Signed out safely');
-                }}
-                className="w-full p-4 flex items-center justify-between text-xs font-extrabold text-rose-600"
-              >
-                <span className="flex items-center gap-2">
-                  <LogOut className="w-4 h-4" />
-                  Sign Out
-                </span>
-                <XCircle className="w-4 h-4" />
+                <Send className="w-3.5 h-3.5" />
+                <span>Open Telegram</span>
               </button>
             </div>
+
+            <button
+              type="button"
+              onClick={() => {
+                setIsAuthenticated(false);
+                showToast('Signed out of G TEP');
+              }}
+              className="w-full py-3 rounded-2xl bg-rose-50 text-rose-600 border border-rose-200 text-xs font-extrabold flex items-center justify-center gap-2"
+            >
+              <LogOut className="w-4 h-4" />
+              Sign Out
+            </button>
           </div>
         )}
       </main>
 
       {/* Bottom Navigation Bar */}
-      <nav className="fixed bottom-0 left-1/2 -translate-x-1/2 w-full max-w-md bg-white border-t border-slate-200 px-3 py-2 flex justify-around items-center z-40">
+      <nav className="fixed bottom-0 left-1/2 -translate-x-1/2 w-full max-w-md bg-white border-t border-slate-200 px-3 py-2 flex items-center justify-around z-40">
         {[
           { id: 'home', label: 'Market', icon: Zap },
-          { id: 'fleet', label: 'My EVs', icon: Car },
+          { id: 'fleet', label: '30d VIP', icon: Car },
           { id: 'wallet', label: 'Wallet', icon: Wallet },
           { id: 'team', label: 'Team', icon: Users },
-          { id: 'profile', label: 'Account', icon: User },
+          { id: 'profile', label: 'Profile', icon: User },
         ].map((nav) => {
           const IconComponent = nav.icon;
           const isActive = activeTab === nav.id;
@@ -818,17 +1051,23 @@ const CATEGORIES = ['All', 'Compact EV', 'SUV Fleet', 'Luxury EV', 'Commercial']
               type="button"
               onClick={() => setActiveTab(nav.id as typeof activeTab)}
               className={
-                'flex flex-col items-center gap-0.5 px-2.5 py-1 rounded-xl transition ' +
-                (isActive ? 'text-[#0B192C] font-black' : 'text-slate-400 font-semibold')
+                'flex flex-col items-center gap-1 px-2 py-1 rounded-xl text-[10px] font-extrabold transition ' +
+                (isActive ? 'text-[#0B192C]' : 'text-slate-400')
               }
             >
-              <IconComponent className={'w-5 h-5 ' + (isActive ? 'text-[#D4AF37]' : '')} />
-              <span className="text-[10px]">{nav.label}</span>
+              <div
+                className={
+                  'p-1.5 rounded-xl ' + (isActive ? 'bg-[#0B192C] text-[#D4AF37]' : 'bg-transparent')
+                }
+              >
+                <IconComponent className="w-4 h-4" />
+              </div>
+              <span>{nav.label}</span>
             </button>
           );
         })}
       </nav>
     </div>
   );
-            }
-            
+      }
+                
