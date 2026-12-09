@@ -23,15 +23,28 @@ import {
   Send,
   Calendar,
 } from 'lucide-react';
-import { createClient } from '@supabase/supabase-js';
-
-const supabaseUrl = import.meta.env.VITE_SUPABASE_URL || '';
-const supabaseAnonKey = import.meta.env.VITE_SUPABASE_ANON_KEY || '';
-const supabase =
-  supabaseUrl && supabaseAnonKey ? createClient(supabaseUrl, supabaseAnonKey) : null;
+import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 
 const TELEGRAM_SUPPORT_URL = 'https://t.me/Ev_invest_Support';
 const TELEGRAM_SUPPORT_HANDLE = '@Ev_invest_Support';
+
+function getSafeSupabaseClient(): SupabaseClient | null {
+  try {
+    const rawUrl = String(import.meta.env.VITE_SUPABASE_URL || '').trim();
+    const rawKey = String(import.meta.env.VITE_SUPABASE_ANON_KEY || '').trim();
+    if (!rawUrl.startsWith('https://') && !rawUrl.startsWith('http://')) {
+      return null;
+    }
+    if (!rawKey) {
+      return null;
+    }
+    return createClient(rawUrl, rawKey);
+  } catch {
+    return null;
+  }
+}
+
+const supabase = getSafeSupabaseClient();
 
 interface EvPackage {
   id: string;
@@ -61,7 +74,7 @@ interface TransactionRecord {
   status: 'Approved' | 'Pending' | 'Rejected';
   date: string;
   }
-  const EV_CATALOG: EvPackage[] = [
+      const EV_CATALOG: EvPackage[] = [
   {
     id: 'ev-1',
     name: 'BYD Seagull Urban',
@@ -201,7 +214,7 @@ export default function App() {
   const normalizedDigits = userPhone.replace(/\D/g, '');
   const isAdmin = normalizedDigits.endsWith('902616563');
   const userReferralCode = 'GTEP8842';
-    const showToast = (msg: string) => {
+      const showToast = (msg: string) => {
     setToastMessage(msg);
   };
 
@@ -282,13 +295,13 @@ export default function App() {
         }
         await syncSqlProfileAndTx();
       } catch {
-        // Fallback to local session if Supabase credentials are still being configured
+        // Fallback to local session if Supabase auth is not required
       }
     }
     setIsAuthenticated(true);
     showToast(authMode === 'login' ? 'Welcome back to G TEP!' : 'G TEP account created successfully!');
   };
-  const handleLeaseEv = async (item: EvPackage) => {
+    const handleLeaseEv = async (item: EvPackage) => {
     if (balance < item.price) {
       showToast('Insufficient ETB balance. Please top up your wallet.');
       setActiveTab('wallet');
@@ -526,8 +539,8 @@ export default function App() {
         </div>
       </div>
     );
-  }
-      return (
+    }
+        return (
     <div className="min-h-screen bg-slate-100 text-slate-900 pb-24 max-w-md mx-auto relative shadow-xl">
       {toastMessage && (
         <div className="fixed top-4 left-1/2 -translate-x-1/2 z-50 bg-[#0B192C] text-[#D4AF37] border border-[#D4AF37]/40 px-4 py-2 rounded-full text-xs font-extrabold shadow-xl">
@@ -535,7 +548,6 @@ export default function App() {
         </div>
       )}
 
-      {/* Top Header */}
       <header className="bg-[#0B192C] text-white px-5 pt-6 pb-8 rounded-b-3xl shadow-lg">
         <div className="flex items-center justify-between mb-5">
           <div className="flex items-center gap-2.5">
@@ -553,7 +565,6 @@ export default function App() {
           </span>
         </div>
 
-        {/* Balance Card */}
         <div className="bg-gradient-to-br from-[#13294B] to-[#091322] border border-[#D4AF37]/30 rounded-2xl p-4">
           <div className="flex items-center justify-between">
             <div>
@@ -595,7 +606,6 @@ export default function App() {
         </div>
       </header>
 
-      {/* Main Tab Views */}
       <main className="px-4 pt-5 space-y-5">
         {activeTab === 'home' && (
           <>
@@ -690,7 +700,7 @@ export default function App() {
             </div>
           </>
         )}
-                {activeTab === 'fleet' && (
+                          {activeTab === 'fleet' && (
           <div className="space-y-3.5">
             <div className="flex items-center justify-between">
               <h2 className="text-sm font-black text-[#0B192C]">My Active 30-Day VIP Fleet</h2>
@@ -750,7 +760,7 @@ export default function App() {
             )}
           </div>
         )}
-                        {activeTab === 'wallet' && (
+                {activeTab === 'wallet' && (
           <div className="space-y-4">
             <div className="flex bg-white p-1 rounded-xl border border-slate-200">
               <button
@@ -950,7 +960,7 @@ export default function App() {
             </div>
           </div>
         )}
-                          {activeTab === 'team' && (
+                              {activeTab === 'team' && (
           <div className="space-y-4">
             <div className="bg-[#0B192C] text-white rounded-2xl p-5 space-y-3">
               <h2 className="text-base font-black text-[#D4AF37]">G TEP Partner Network</h2>
@@ -1034,7 +1044,6 @@ export default function App() {
         )}
       </main>
 
-      {/* Bottom Navigation Bar */}
       <nav className="fixed bottom-0 left-1/2 -translate-x-1/2 w-full max-w-md bg-white border-t border-slate-200 px-3 py-2 flex items-center justify-around z-40">
         {[
           { id: 'home', label: 'Market', icon: Zap },
@@ -1069,5 +1078,5 @@ export default function App() {
       </nav>
     </div>
   );
-      }
-                
+   }
+                  
