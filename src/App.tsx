@@ -177,9 +177,7 @@ interface AuditLog {
     battery: '108.4 kWh Lithium-Ion',
     description: 'Purpose-built EVA2 electric luxury sedan with 0.20 Cd drag coefficient, AIRMATIC suspension, and MBUX Hyperscreen.',
     imageUrl: 'https://images.unsplash.com/photo-1618843479313-40f8afb4b4d8?auto=format&fit=crop&w=900&q=80',
-  },
-];
-     {
+  },  {
     id: 'ev-5', vipLevel: 5, name: 'Hyundai IONIQ 5', category: '800V Crossover Utility EV',
     priceEtb: 7200000, priceConfirmed: false, rangeKm: '507 km (WLTP)',
     powerHp: '325 hp HTRAC AWD', acceleration: '5.1s (0–100 km/h)',
